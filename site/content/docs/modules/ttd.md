@@ -184,8 +184,12 @@ rule decrypted_in_place {
 A decrease only means that the contents changed. Programs use the same memory for
 one thing after another all the time, so in memory that is not executable large
 decreases are common. Checking that `before` is high discards most cases where the
-replaced data was not encrypted. For decrypted code `amount` is usually between
-1.4 and 2.5.
+replaced data was not encrypted.
+
+The values in the example are a starting point, not a recommendation. They come
+from a small number of traces, where decrypted code had an `amount` between 1.4
+and 2.5. Programs that generate code while running, like browsers, were not among
+them. Adjust the values to what you see in your own traces.
 
 These cases can't be found:
 
