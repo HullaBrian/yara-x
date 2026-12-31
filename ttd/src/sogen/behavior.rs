@@ -399,7 +399,6 @@ fn other_processes(
                 process.set_mappings(0);
                 process.set_protections(0);
                 process.set_writes(0);
-                process.set_releases(0);
                 process.set_executable(0);
                 process.set_bytes_written(0);
                 processes.push(process);
@@ -422,9 +421,7 @@ fn other_processes(
                 process.set_protections(process.protections() + 1);
                 process.set_executable(process.executable() + executable);
             }
-            Operation::Release => {
-                process.set_releases(process.releases() + 1);
-            }
+            Operation::Release => {}
             Operation::Write => {
                 process.set_writes(process.writes() + 1);
                 process.set_bytes_written(

@@ -13,6 +13,7 @@ use std::thread;
 
 #[cfg(feature = "module")]
 use crate::facts::Facts;
+use crate::protection::Change;
 use crate::source::Region;
 use crate::writes::{Write, Writes};
 use crate::{Error, LogFn, LogLevel, Position};
@@ -24,6 +25,7 @@ use format::{
 
 #[cfg(feature = "module")]
 mod behavior;
+#[cfg_attr(not(feature = "module"), allow(dead_code))]
 pub(crate) mod format;
 #[cfg(test)]
 mod tests;
@@ -89,6 +91,8 @@ struct Found {
     /// address space at some moment.
     committed: Option<Range<u64>>,
     wipes: Vec<Wipe>,
+    /// Changes in the protection of its pages.
+    protections: Vec<Change>,
     /// The program made a system call for creating it.
     requested: bool,
 }
@@ -245,6 +249,10 @@ impl Session {
             }
             fits
         });
+
+        for f in &mut found {
+            f.region.protections = std::mem::take(&mut f.protections).into();
+        }
 
         found.sort_by_key(|f| (f.region.base, f.region.allocated_at));
 
@@ -528,6 +536,7 @@ fn find_regions(
                         base: start,
                         size: 0,
                         protection: 0,
+                        protections: Arc::default(),
                         is_image: false,
                         has_contents: initial,
                         allocated_at: change.at.into(),
@@ -539,6 +548,7 @@ fn find_regions(
                     requested: allocator.is_some(),
                     committed: None,
                     wipes: Vec::new(),
+                    protections: Vec::new(),
                 });
                 found.len() - 1
             });
@@ -556,7 +566,9 @@ fn find_regions(
                 None => start..end,
             });
             f.region.protection |= change.protection;
+            f.protect(start, end, change.at, change.protection);
         } else {
+            f.protect(start, end, change.at, 0);
             // If this is used again it will be full of zeros.
             f.wipe(start, end, change.at);
         }
@@ -645,7 +657,14 @@ impl Found {
         });
 
         self.wipe(start, end, at);
+        self.protect(start, end, at, 0);
         false
+    }
+
+    /// Notes that some memory has a protection, zero if it can't be used.
+    fn protect(&mut self, start: u64, end: u64, at: Moment, protection: u32) {
+        let at = at.into();
+        self.protections.push(Change { at, start, end, protection });
     }
 
     /// Notes that some memory lost its contents.

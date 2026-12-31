@@ -45,6 +45,18 @@ impl Default for Schedule {
 /// Writes between two calls to `stop`, except right before a scan.
 const STOP_INTERVAL: u64 = 0x10000;
 
+/// When a region had the contents being scanned.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(feature = "module"), allow(dead_code))]
+pub(crate) struct Moment {
+    /// What is reported as the position of the scan.
+    pub position: Position,
+    /// Position of the last write before the scan.
+    pub since: Position,
+    /// Position of the first write after it, if any.
+    pub until: Option<Position>,
+}
+
 /// Applies `writes` to a region whose contents were `initial`, and calls
 /// `scan` with every state that must be scanned.
 ///
@@ -55,7 +67,7 @@ pub(crate) fn run(
     allocated_at: Position,
     interval: u64,
     stop: impl Fn() -> bool,
-    mut scan: impl FnMut(&[u8], Position),
+    mut scan: impl FnMut(&[u8], Moment),
 ) -> bool {
     let mut dirty = DirtyBytes::new(initial.len());
     let mut shadow = Shadow::new(initial);
@@ -67,7 +79,15 @@ pub(crate) fn run(
     // What a region starts with is worth a scan of its own. Afterwards those
     // bytes have been seen, and overwriting them destroys nothing new.
     if shadow.has_non_zero() {
-        scan(shadow.data(), allocated_at);
+        let mut until = None;
+        writes.for_each(|write| {
+            until = Some(write.position);
+            false
+        });
+        scan(
+            shadow.data(),
+            Moment { position: allocated_at, since: allocated_at, until },
+        );
     }
 
     writes.for_each(|write| {
@@ -80,8 +100,7 @@ pub(crate) fn run(
             }
         }
 
-        let previous_position =
-            std::mem::replace(&mut last_position, write.position);
+        let since = std::mem::replace(&mut last_position, write.position);
 
         let Some(range) = shadow.clip(write.offset, write.bytes.len()) else {
             return true;
@@ -94,7 +113,11 @@ pub(crate) fn run(
         {
             scan(
                 shadow.data(),
-                writes.before(write.position, previous_position),
+                Moment {
+                    position: writes.before(write.position, since),
+                    since,
+                    until: Some(write.position),
+                },
             );
             dirty.clear();
             writes_since_scan = 0;
@@ -107,7 +130,14 @@ pub(crate) fn run(
     });
 
     if !stopped && writes_since_scan > 0 && shadow.has_non_zero() {
-        scan(shadow.data(), last_position);
+        scan(
+            shadow.data(),
+            Moment {
+                position: last_position,
+                since: last_position,
+                until: None,
+            },
+        );
     }
 
     !stopped
@@ -151,7 +181,8 @@ mod tests {
             at(0),
             schedule.interval(log.count(), executable),
             || false,
-            |data, position| scans.push((data.to_vec(), position.sequence)),
+            |data, moment| scans
+                .push((data.to_vec(), moment.position.sequence)),
         ));
         scans
     }
@@ -252,6 +283,34 @@ mod tests {
         assert_eq!(
             scans(&log, initial.clone(), true, full),
             [(initial, 0), (vec![1, 2, 3, 4], 2)]
+        );
+    }
+
+    #[test]
+    fn moments() {
+        let log = Log(vec![
+            (5, 0, vec![1, 2, 3, 4]),
+            (9, 0, vec![5]),
+            (12, 1, vec![6]),
+        ]);
+        let mut moments = vec![];
+        run(
+            &log,
+            vec![7; 4],
+            at(1),
+            1,
+            || false,
+            |_, m| {
+                moments.push((
+                    m.position.sequence,
+                    m.since.sequence,
+                    m.until.map(|until| until.sequence),
+                ))
+            },
+        );
+        assert_eq!(
+            moments,
+            [(1, 1, Some(5)), (9, 5, Some(9)), (12, 12, None)]
         );
     }
 

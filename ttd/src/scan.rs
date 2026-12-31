@@ -9,8 +9,9 @@ use yara_x::errors::ScanError;
 use yara_x::{Rule, Rules, ScanOptions, Scanner};
 
 use crate::facts::Facts;
+use crate::protection::{self, Protections};
 use crate::report::{Aggregator, Dump, RegionReport, Report};
-use crate::schedule::{self, Schedule};
+use crate::schedule::{self, Moment, Schedule};
 use crate::source::{Log, Region, Session};
 use crate::writes::Writes;
 use crate::{Error, LogFn, LogLevel, Position};
@@ -298,7 +299,7 @@ struct State {
     job: Arc<Job>,
     data: Vec<u8>,
     index: u64,
-    position: Position,
+    moment: Moment,
 }
 
 #[derive(Default)]
@@ -338,6 +339,38 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Returns the protections of a region along time.
+fn protections(region: &Region, initial: Option<&[u8]>) -> Protections {
+    let changes = &region.protections;
+    let from = changes.partition_point(|c| c.at < region.allocated_at);
+    let to = region.freed_at.map_or(changes.len(), |freed_at| {
+        changes.partition_point(|c| c.at <= freed_at)
+    });
+    let changes = &changes[from..to.max(from)];
+    let end = region.base.saturating_add(region.size);
+
+    // What an image is loaded with is not a change.
+    let loaded = match initial {
+        Some(image)
+            if region.is_image
+                && !changes.iter().any(|c| {
+                    c.at == region.allocated_at
+                        && c.start < end
+                        && region.base < c.end
+                }) =>
+        {
+            protection::of_image(image, region.base, region.allocated_at)
+        }
+        _ => Vec::new(),
+    };
+
+    Protections::new(
+        loaded.into_iter().chain(changes.iter().copied()),
+        region.base,
+        end,
+    )
+}
+
 impl Pool<'_, '_> {
     fn lock(&self) -> MutexGuard<'_, Queues> {
         lock(&self.queues)
@@ -373,17 +406,20 @@ impl Pool<'_, '_> {
         initial: Option<Vec<u8>>,
         log: Log,
     ) -> Arc<Job> {
+        let protections = protections(region, initial.as_deref());
+
         let report = RegionReport {
             base: region.base,
             size: region.size,
-            protection: region.protection,
+            protection: region.protection | protections.all(),
             is_image: region.is_image,
             allocated_at: region.allocated_at,
             freed_at: region.freed_at,
             ..Default::default()
         };
 
-        let facts = self.facts.as_ref().map(|f| f.for_region(&report));
+        let facts =
+            self.facts.as_ref().map(|f| f.for_region(&report, protections));
 
         let job = Arc::new(Job {
             base: region.base,
@@ -502,13 +538,13 @@ impl Pool<'_, '_> {
                 job.allocated_at,
                 interval,
                 || self.stopped(),
-                |data, position| {
+                |data, moment| {
                     let index = scans;
                     scans += 1;
                     if data.len() > MAX_QUEUED_BYTES / 4 {
-                        self.scan(scanner, &job, data, index, position);
+                        self.scan(scanner, &job, data, index, moment);
                     } else {
-                        self.enqueue(&job, data, index, position);
+                        self.enqueue(&job, data, index, moment);
                     }
                 },
             );
@@ -535,7 +571,7 @@ impl Pool<'_, '_> {
         job: &Arc<Job>,
         data: &[u8],
         index: u64,
-        position: Position,
+        moment: Moment,
     ) {
         let reserved = self.wait_for(|queues| {
             let fits = queues.bytes + data.len() <= MAX_QUEUED_BYTES
@@ -547,7 +583,7 @@ impl Pool<'_, '_> {
         }
         // Copying takes a while, it must be done without holding the lock.
         let state =
-            State { job: job.clone(), data: data.to_vec(), index, position };
+            State { job: job.clone(), data: data.to_vec(), index, moment };
         self.lock().states.push_back(state);
         self.changed.notify_all();
     }
@@ -556,8 +592,8 @@ impl Pool<'_, '_> {
         let _guard = StopOnPanic(self);
         let mut scanner = None;
         while let Some(state) = self.wait_for(|q| q.states.pop_front()) {
-            let State { job, data, index, position } = state;
-            self.scan(&mut scanner, &job, &data, index, position);
+            let State { job, data, index, moment } = state;
+            self.scan(&mut scanner, &job, &data, index, moment);
             let bytes = data.len();
             drop(data);
             self.release(job, bytes);
@@ -570,13 +606,13 @@ impl Pool<'_, '_> {
         job: &Job,
         data: &[u8],
         index: u64,
-        position: Position,
+        moment: Moment,
     ) {
         // Once something fails the whole scan does, don't waste time.
         if lock(&job.state).error.is_some() {
             return;
         }
-        if let Err(err) = self.try_scan(scanner, job, data, index, position) {
+        if let Err(err) = self.try_scan(scanner, job, data, index, moment) {
             self.fail(job, err);
         }
     }
@@ -587,7 +623,7 @@ impl Pool<'_, '_> {
         job: &Job,
         data: &[u8],
         index: u64,
-        position: Position,
+        moment: Moment,
     ) -> Result<(), Error> {
         let scanner = match scanner {
             Some(scanner) => scanner,
@@ -608,7 +644,7 @@ impl Pool<'_, '_> {
 
         let mut options = ScanOptions::new();
         if let Some(facts) = lock(&job.facts).as_ref() {
-            options = facts.apply(scanner, options, position)?;
+            options = facts.apply(scanner, options, moment)?;
         }
 
         match scanner.scan_with_options(data, options) {
@@ -625,7 +661,7 @@ impl Pool<'_, '_> {
                 state.matches.add(
                     &results,
                     index,
-                    position,
+                    moment.position,
                     self.scanner.match_size,
                 );
 
@@ -635,7 +671,7 @@ impl Pool<'_, '_> {
                 {
                     state.snapshot = Some(Snapshot {
                         index,
-                        position,
+                        position: moment.position,
                         data: data.to_vec(),
                     });
                 }
@@ -699,7 +735,8 @@ mod tests {
         let mut yara_scanner = None;
         for (index, data) in states {
             let position = Position { sequence: 0x10 + index, steps: 0xa };
-            pool.scan(&mut yara_scanner, &job, data, *index, position);
+            let moment = Moment { position, since: position, until: None };
+            pool.scan(&mut yara_scanner, &job, data, *index, moment);
         }
         pool.write_dump(&job);
 

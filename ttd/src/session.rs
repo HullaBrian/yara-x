@@ -6,9 +6,11 @@ use std::os::windows::ffi::OsStrExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::ptr::null_mut;
+use std::sync::Arc;
 
 #[cfg(feature = "module")]
 use crate::facts::Facts;
+use crate::protection::Change;
 use crate::source::Region;
 use crate::writes::{Write, Writes};
 use crate::{Error, LogFn, LogLevel, ffi};
@@ -139,6 +141,16 @@ impl Session {
     pub fn discover(&mut self, behavior: bool) -> Result<Vec<Region>, Error> {
         // SAFETY: `ptr` is valid.
         check(unsafe { ffi::yrx_ttd_discover(self.ptr, behavior as i32) })?;
+        let protections: Arc<[Change]> = self
+            .list(ffi::yrx_ttd_protections)
+            .iter()
+            .map(|p| Change {
+                at: p.at,
+                start: p.base,
+                end: p.base.saturating_add(p.size),
+                protection: p.protection,
+            })
+            .collect();
         Ok(self
             .list(ffi::yrx_ttd_regions)
             .iter()
@@ -146,6 +158,7 @@ impl Session {
                 base: r.base,
                 size: r.size,
                 protection: r.protection,
+                protections: protections.clone(),
                 is_image: r.image != 0,
                 has_contents: r.image != 0,
                 allocated_at: r.allocated_at,
@@ -197,7 +210,6 @@ impl Session {
             process.set_mappings(p.mappings);
             process.set_protections(p.protections);
             process.set_writes(p.writes);
-            process.set_releases(p.releases);
             process.set_executable(p.executable);
             process.set_bytes_written(p.bytes_written);
             output.other_processes.push(process);

@@ -34,20 +34,23 @@ message Position {
 message Region {
   // Address where the region starts.
   optional uint64 base = 1;
-  // Size of the region in bytes.
-  optional uint64 size = 2;
-  // Every PAGE_* protection the region had, combined.
-  optional uint32 protection = 3;
-  // True if the region was executable at any time.
-  optional bool executable = 4;
+  // PAGE_* protections of the region's pages while it had the scanned contents,
+  // combined.
+  optional uint32 protection = 2;
+  // True if some page was executable while the region had the scanned contents.
+  optional bool executable = 3;
+  // Every PAGE_* protection the region had at any time, combined.
+  optional uint32 all_protections = 4;
+  // True if some page was executable at any time.
+  optional bool ever_executable = 5;
   // True if the region is the recorded program's own image.
-  optional bool is_image = 5;
+  optional bool is_image = 6;
   // Number of writes to the region during the whole recording.
-  optional uint64 writes = 6;
+  optional uint64 writes = 7;
   // When the region was allocated or mapped.
-  optional Position allocated_at = 7;
+  optional Position allocated_at = 8;
   // When the region was freed. Undefined if it never was.
-  optional Position freed_at = 8;
+  optional Position freed_at = 9;
 }
 
 message Module {
@@ -76,11 +79,9 @@ message ProcessActivity {
   optional uint32 protections = 5;
   // Number of writes to the other process.
   optional uint32 writes = 6;
-  // Number of times memory of the other process was freed or unmapped.
-  optional uint32 releases = 7;
   // How many of the allocations, mappings and protection changes asked for
   // executable memory.
-  optional uint32 executable = 8;
+  optional uint32 executable = 7;
   // Number of bytes the program asked to write to the other process.
-  optional uint64 bytes_written = 9;
+  optional uint64 bytes_written = 8;
 }

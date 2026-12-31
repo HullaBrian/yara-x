@@ -71,6 +71,7 @@ struct YrxTtdSession {
     std::vector<std::string> modulePaths;
 
     std::vector<YrxTtdRegion> regions;
+    std::vector<YrxTtdProtection> protections;
     std::vector<YrxTtdModule> modules;
     std::vector<YrxTtdProcess> processes;
     std::vector<YrxTtdSyscall> syscalls;
@@ -113,7 +114,6 @@ namespace {
         discovery::Region region;
         region.base = static_cast<uint64_t>(load.pModule->Address);
         region.size = load.pModule->Size;
-        region.protection = 0x80;  // PAGE_EXECUTE_WRITECOPY, what an image section is mapped with
         region.allocatedAt = load.Position;
         region.image = true;
 
@@ -190,10 +190,13 @@ extern "C" {
                     region.base, region.size, toC(region.allocatedAt), freed, region.protection, region.image ? 1u : 0u
                 });
             }
+            for (discovery::ProtectionChange const& change : session->discovery.protections) {
+                session->protections.push_back({ toC(change.at), change.base, change.size, change.protection, 0 });
+            }
             for (discovery::ProcessActivity const& activity : session->discovery.otherProcesses) {
                 session->processes.push_back({
                     activity.handle, activity.bytesWritten, toC(activity.firstAt), activity.allocations, activity.mappings,
-                    activity.protections, activity.writes, activity.releases, activity.executable
+                    activity.protections, activity.writes, activity.executable
                 });
             }
             for (discovery::SyscallRecord const& record : session->discovery.syscalls) {
@@ -221,6 +224,7 @@ extern "C" {
     }
 
     YrxTtdRegion const* yrx_ttd_regions(YrxTtdSession const* session, size_t* count) { return list(session->regions, count); }
+    YrxTtdProtection const* yrx_ttd_protections(YrxTtdSession const* session, size_t* count) { return list(session->protections, count); }
     YrxTtdModule const* yrx_ttd_modules(YrxTtdSession const* session, size_t* count) { return list(session->modules, count); }
     YrxTtdProcess const* yrx_ttd_processes(YrxTtdSession const* session, size_t* count) { return list(session->processes, count); }
     YrxTtdSyscall const* yrx_ttd_syscalls(YrxTtdSession const* session, size_t* count) { return list(session->syscalls, count); }

@@ -27,8 +27,17 @@ namespace yrxttd::discovery {
         bool statusKnown = false;
     };
 
+    // Pages of the program getting a protection, when committed or mapped or by changing it later
+    struct ProtectionChange {
+        TTD::Replay::Position at;
+        uint64_t base = 0;
+        uint64_t size = 0;
+        uint32_t protection = 0;
+    };
+
     struct Discovery {
         std::vector<Region> regions;  // sorted by base, then by age
+        std::vector<ProtectionChange> protections;  // in trace order
         std::vector<ProcessActivity> otherProcesses;
 
         // Only when syscalls are recorded: every one in trace order, and the names of their numbers

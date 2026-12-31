@@ -442,8 +442,10 @@ impl TraceFile {
     ) -> Result<impl Read + use<'a>, Error> {
         let mut decoder = zstd::stream::read::Decoder::with_buffer(compressed)
             .map_err(read_error)?;
-        // Memory is committed as it's needed, not according to this.
-        decoder.window_log_max(31).map_err(read_error)?;
+        // The highest that is allowed. Memory is committed as it's needed, not
+        // according to this.
+        let max = if cfg!(target_pointer_width = "32") { 30 } else { 31 };
+        decoder.window_log_max(max).map_err(read_error)?;
         Ok(decoder)
     }
 

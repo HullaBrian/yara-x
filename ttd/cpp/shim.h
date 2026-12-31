@@ -27,8 +27,18 @@ extern "C" {
         uint64_t size;
         YrxTtdPosition allocated_at;
         YrxTtdPosition freed_at;  // UINT64_MAX:UINT64_MAX when it never was
-        uint32_t protection;
+        uint32_t protection;  // 0 for the image
         uint32_t image;
+    };
+
+    // Pages of the program getting a protection. Those of its image before the recording began are
+    // not listed.
+    struct YrxTtdProtection {
+        YrxTtdPosition at;
+        uint64_t base;
+        uint64_t size;
+        uint32_t protection;
+        uint32_t reserved;
     };
 
     struct YrxTtdModule {
@@ -43,7 +53,7 @@ extern "C" {
         uint64_t handle;
         uint64_t bytes_written;
         YrxTtdPosition first_at;
-        uint32_t allocations, mappings, protections, writes, releases, executable;
+        uint32_t allocations, mappings, protections, writes, executable;
     };
 
     struct YrxTtdSyscall {
@@ -84,6 +94,7 @@ extern "C" {
     // Finds the regions; with 'behavior', also lists syscalls and counts API calls
     int32_t yrx_ttd_discover(YrxTtdSession* session, int32_t behavior);
     YrxTtdRegion const* yrx_ttd_regions(YrxTtdSession const* session, size_t* count);
+    YrxTtdProtection const* yrx_ttd_protections(YrxTtdSession const* session, size_t* count);  // in trace order
     YrxTtdModule const* yrx_ttd_modules(YrxTtdSession const* session, size_t* count);
     YrxTtdProcess const* yrx_ttd_processes(YrxTtdSession const* session, size_t* count);
     YrxTtdSyscall const* yrx_ttd_syscalls(YrxTtdSession const* session, size_t* count);

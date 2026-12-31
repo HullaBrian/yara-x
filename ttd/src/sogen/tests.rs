@@ -666,7 +666,7 @@ fn behavior() {
             ttd.syscalls("NtAllocateVirtualMemory", 1, -1) == 2 and
             ttd.syscalls("NtAllocateVirtualMemory", 5, 0x1000) == 2 and
             ttd.syscalls("NtAllocateVirtualMemory", 6, 0x40) == 2 and
-            ttd.syscalls("NtAllocateVirtualMemory", 7, 0) == 0
+            not defined ttd.syscalls("NtAllocateVirtualMemory", 7, 0)
         }
         rule calls {
           condition:
@@ -689,6 +689,50 @@ fn behavior() {
     for rule in ["syscalls", "calls", "facts"] {
         assert!(!matches(&report, rule).is_empty(), "{rule}");
     }
+}
+
+/// Usually code is written before making it executable.
+#[cfg(feature = "module")]
+#[test]
+fn protections() {
+    let mut r = Recorder::default();
+    r.change(IMAGE, 0x1000, COMMIT, 0x20);
+    r.change(IMAGE + 0x1000, 0x1000, COMMIT, 0x80);
+    r.changes.last_mut().unwrap().allocation = IMAGE;
+    r.syscall("NtAllocateVirtualMemory", [u64::MAX, 0, 0, 0], |r| {
+        r.change(BUFFER, 0x2000, COMMIT, 4);
+    });
+    r.write(BUFFER, b"ENCRYPTED");
+    r.write(BUFFER, b"DECRYPTED");
+    r.execute(IMAGE + 0x1000);
+    r.change(BUFFER, 0x1000, COMMIT, 0x20);
+    r.changes.last_mut().unwrap().allocation = BUFFER;
+
+    let report = scan(
+        r#"
+        import "ttd"
+        rule encrypted {
+          strings: $a = "ENCRYPTED"
+          condition:
+            $a and ttd.region.protection == 4 and
+            not ttd.region.executable and ttd.region.ever_executable
+        }
+        rule decrypted {
+          strings: $a = "DECRYPTED"
+          condition:
+            $a and ttd.region.executable and ttd.region.protection == 0x24
+        }
+        rule image {
+          condition: ttd.region.is_image and ttd.region.protection == 0xa0
+        }
+        rule every { condition: ttd.region.all_protections == 0x24 }"#,
+        &r.finish(|_| {}),
+    )
+    .unwrap();
+    assert_eq!(matches(&report, "encrypted"), [(BUFFER, 2)]);
+    assert_eq!(matches(&report, "decrypted"), [(BUFFER, 3)]);
+    assert_eq!(matches(&report, "image"), [(IMAGE, 0)]);
+    assert_eq!(matches(&report, "every"), [(BUFFER, 2)]);
 }
 
 /// Recordings that start in the middle of the execution.

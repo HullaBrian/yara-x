@@ -442,12 +442,14 @@ pub struct Region {
     // message fields
     // @@protoc_insertion_point(field:ttd.Region.base)
     pub base: ::std::option::Option<u64>,
-    // @@protoc_insertion_point(field:ttd.Region.size)
-    pub size: ::std::option::Option<u64>,
     // @@protoc_insertion_point(field:ttd.Region.protection)
     pub protection: ::std::option::Option<u32>,
     // @@protoc_insertion_point(field:ttd.Region.executable)
     pub executable: ::std::option::Option<bool>,
+    // @@protoc_insertion_point(field:ttd.Region.all_protections)
+    pub all_protections: ::std::option::Option<u32>,
+    // @@protoc_insertion_point(field:ttd.Region.ever_executable)
+    pub ever_executable: ::std::option::Option<bool>,
     // @@protoc_insertion_point(field:ttd.Region.is_image)
     pub is_image: ::std::option::Option<bool>,
     // @@protoc_insertion_point(field:ttd.Region.writes)
@@ -491,26 +493,7 @@ impl Region {
         self.base = ::std::option::Option::Some(v);
     }
 
-    // optional uint64 size = 2;
-
-    pub fn size(&self) -> u64 {
-        self.size.unwrap_or(0)
-    }
-
-    pub fn clear_size(&mut self) {
-        self.size = ::std::option::Option::None;
-    }
-
-    pub fn has_size(&self) -> bool {
-        self.size.is_some()
-    }
-
-    // Param is passed by value, moved
-    pub fn set_size(&mut self, v: u64) {
-        self.size = ::std::option::Option::Some(v);
-    }
-
-    // optional uint32 protection = 3;
+    // optional uint32 protection = 2;
 
     pub fn protection(&self) -> u32 {
         self.protection.unwrap_or(0)
@@ -529,7 +512,7 @@ impl Region {
         self.protection = ::std::option::Option::Some(v);
     }
 
-    // optional bool executable = 4;
+    // optional bool executable = 3;
 
     pub fn executable(&self) -> bool {
         self.executable.unwrap_or(false)
@@ -548,7 +531,45 @@ impl Region {
         self.executable = ::std::option::Option::Some(v);
     }
 
-    // optional bool is_image = 5;
+    // optional uint32 all_protections = 4;
+
+    pub fn all_protections(&self) -> u32 {
+        self.all_protections.unwrap_or(0)
+    }
+
+    pub fn clear_all_protections(&mut self) {
+        self.all_protections = ::std::option::Option::None;
+    }
+
+    pub fn has_all_protections(&self) -> bool {
+        self.all_protections.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_all_protections(&mut self, v: u32) {
+        self.all_protections = ::std::option::Option::Some(v);
+    }
+
+    // optional bool ever_executable = 5;
+
+    pub fn ever_executable(&self) -> bool {
+        self.ever_executable.unwrap_or(false)
+    }
+
+    pub fn clear_ever_executable(&mut self) {
+        self.ever_executable = ::std::option::Option::None;
+    }
+
+    pub fn has_ever_executable(&self) -> bool {
+        self.ever_executable.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_ever_executable(&mut self, v: bool) {
+        self.ever_executable = ::std::option::Option::Some(v);
+    }
+
+    // optional bool is_image = 6;
 
     pub fn is_image(&self) -> bool {
         self.is_image.unwrap_or(false)
@@ -567,7 +588,7 @@ impl Region {
         self.is_image = ::std::option::Option::Some(v);
     }
 
-    // optional uint64 writes = 6;
+    // optional uint64 writes = 7;
 
     pub fn writes(&self) -> u64 {
         self.writes.unwrap_or(0)
@@ -587,17 +608,12 @@ impl Region {
     }
 
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(8);
+        let mut fields = ::std::vec::Vec::with_capacity(9);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "base",
             |m: &Region| { &m.base },
             |m: &mut Region| { &mut m.base },
-        ));
-        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
-            "size",
-            |m: &Region| { &m.size },
-            |m: &mut Region| { &mut m.size },
         ));
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "protection",
@@ -608,6 +624,16 @@ impl Region {
             "executable",
             |m: &Region| { &m.executable },
             |m: &mut Region| { &mut m.executable },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "all_protections",
+            |m: &Region| { &m.all_protections },
+            |m: &mut Region| { &mut m.all_protections },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "ever_executable",
+            |m: &Region| { &m.ever_executable },
+            |m: &mut Region| { &mut m.ever_executable },
         ));
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "is_image",
@@ -651,24 +677,27 @@ impl ::protobuf::Message for Region {
                     self.base = ::std::option::Option::Some(is.read_uint64()?);
                 },
                 16 => {
-                    self.size = ::std::option::Option::Some(is.read_uint64()?);
-                },
-                24 => {
                     self.protection = ::std::option::Option::Some(is.read_uint32()?);
                 },
-                32 => {
+                24 => {
                     self.executable = ::std::option::Option::Some(is.read_bool()?);
                 },
+                32 => {
+                    self.all_protections = ::std::option::Option::Some(is.read_uint32()?);
+                },
                 40 => {
-                    self.is_image = ::std::option::Option::Some(is.read_bool()?);
+                    self.ever_executable = ::std::option::Option::Some(is.read_bool()?);
                 },
                 48 => {
+                    self.is_image = ::std::option::Option::Some(is.read_bool()?);
+                },
+                56 => {
                     self.writes = ::std::option::Option::Some(is.read_uint64()?);
                 },
-                58 => {
+                66 => {
                     ::protobuf::rt::read_singular_message_into_field(is, &mut self.allocated_at)?;
                 },
-                66 => {
+                74 => {
                     ::protobuf::rt::read_singular_message_into_field(is, &mut self.freed_at)?;
                 },
                 tag => {
@@ -686,20 +715,23 @@ impl ::protobuf::Message for Region {
         if let Some(v) = self.base {
             my_size += ::protobuf::rt::uint64_size(1, v);
         }
-        if let Some(v) = self.size {
-            my_size += ::protobuf::rt::uint64_size(2, v);
-        }
         if let Some(v) = self.protection {
-            my_size += ::protobuf::rt::uint32_size(3, v);
+            my_size += ::protobuf::rt::uint32_size(2, v);
         }
         if let Some(v) = self.executable {
+            my_size += 1 + 1;
+        }
+        if let Some(v) = self.all_protections {
+            my_size += ::protobuf::rt::uint32_size(4, v);
+        }
+        if let Some(v) = self.ever_executable {
             my_size += 1 + 1;
         }
         if let Some(v) = self.is_image {
             my_size += 1 + 1;
         }
         if let Some(v) = self.writes {
-            my_size += ::protobuf::rt::uint64_size(6, v);
+            my_size += ::protobuf::rt::uint64_size(7, v);
         }
         if let Some(v) = self.allocated_at.as_ref() {
             let len = v.compute_size();
@@ -718,26 +750,29 @@ impl ::protobuf::Message for Region {
         if let Some(v) = self.base {
             os.write_uint64(1, v)?;
         }
-        if let Some(v) = self.size {
-            os.write_uint64(2, v)?;
-        }
         if let Some(v) = self.protection {
-            os.write_uint32(3, v)?;
+            os.write_uint32(2, v)?;
         }
         if let Some(v) = self.executable {
-            os.write_bool(4, v)?;
+            os.write_bool(3, v)?;
         }
-        if let Some(v) = self.is_image {
+        if let Some(v) = self.all_protections {
+            os.write_uint32(4, v)?;
+        }
+        if let Some(v) = self.ever_executable {
             os.write_bool(5, v)?;
         }
+        if let Some(v) = self.is_image {
+            os.write_bool(6, v)?;
+        }
         if let Some(v) = self.writes {
-            os.write_uint64(6, v)?;
+            os.write_uint64(7, v)?;
         }
         if let Some(v) = self.allocated_at.as_ref() {
-            ::protobuf::rt::write_message_field_with_cached_size(7, v, os)?;
+            ::protobuf::rt::write_message_field_with_cached_size(8, v, os)?;
         }
         if let Some(v) = self.freed_at.as_ref() {
-            ::protobuf::rt::write_message_field_with_cached_size(8, v, os)?;
+            ::protobuf::rt::write_message_field_with_cached_size(9, v, os)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -757,9 +792,10 @@ impl ::protobuf::Message for Region {
 
     fn clear(&mut self) {
         self.base = ::std::option::Option::None;
-        self.size = ::std::option::Option::None;
         self.protection = ::std::option::Option::None;
         self.executable = ::std::option::Option::None;
+        self.all_protections = ::std::option::Option::None;
+        self.ever_executable = ::std::option::Option::None;
         self.is_image = ::std::option::Option::None;
         self.writes = ::std::option::Option::None;
         self.allocated_at.clear();
@@ -770,9 +806,10 @@ impl ::protobuf::Message for Region {
     fn default_instance() -> &'static Region {
         static instance: Region = Region {
             base: ::std::option::Option::None,
-            size: ::std::option::Option::None,
             protection: ::std::option::Option::None,
             executable: ::std::option::Option::None,
+            all_protections: ::std::option::Option::None,
+            ever_executable: ::std::option::Option::None,
             is_image: ::std::option::Option::None,
             writes: ::std::option::Option::None,
             allocated_at: ::protobuf::MessageField::none(),
@@ -1121,8 +1158,6 @@ pub struct ProcessActivity {
     pub protections: ::std::option::Option<u32>,
     // @@protoc_insertion_point(field:ttd.ProcessActivity.writes)
     pub writes: ::std::option::Option<u32>,
-    // @@protoc_insertion_point(field:ttd.ProcessActivity.releases)
-    pub releases: ::std::option::Option<u32>,
     // @@protoc_insertion_point(field:ttd.ProcessActivity.executable)
     pub executable: ::std::option::Option<u32>,
     // @@protoc_insertion_point(field:ttd.ProcessActivity.bytes_written)
@@ -1238,26 +1273,7 @@ impl ProcessActivity {
         self.writes = ::std::option::Option::Some(v);
     }
 
-    // optional uint32 releases = 7;
-
-    pub fn releases(&self) -> u32 {
-        self.releases.unwrap_or(0)
-    }
-
-    pub fn clear_releases(&mut self) {
-        self.releases = ::std::option::Option::None;
-    }
-
-    pub fn has_releases(&self) -> bool {
-        self.releases.is_some()
-    }
-
-    // Param is passed by value, moved
-    pub fn set_releases(&mut self, v: u32) {
-        self.releases = ::std::option::Option::Some(v);
-    }
-
-    // optional uint32 executable = 8;
+    // optional uint32 executable = 7;
 
     pub fn executable(&self) -> u32 {
         self.executable.unwrap_or(0)
@@ -1276,7 +1292,7 @@ impl ProcessActivity {
         self.executable = ::std::option::Option::Some(v);
     }
 
-    // optional uint64 bytes_written = 9;
+    // optional uint64 bytes_written = 8;
 
     pub fn bytes_written(&self) -> u64 {
         self.bytes_written.unwrap_or(0)
@@ -1296,7 +1312,7 @@ impl ProcessActivity {
     }
 
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(9);
+        let mut fields = ::std::vec::Vec::with_capacity(8);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "handle",
@@ -1327,11 +1343,6 @@ impl ProcessActivity {
             "writes",
             |m: &ProcessActivity| { &m.writes },
             |m: &mut ProcessActivity| { &mut m.writes },
-        ));
-        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
-            "releases",
-            |m: &ProcessActivity| { &m.releases },
-            |m: &mut ProcessActivity| { &mut m.releases },
         ));
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "executable",
@@ -1380,12 +1391,9 @@ impl ::protobuf::Message for ProcessActivity {
                     self.writes = ::std::option::Option::Some(is.read_uint32()?);
                 },
                 56 => {
-                    self.releases = ::std::option::Option::Some(is.read_uint32()?);
-                },
-                64 => {
                     self.executable = ::std::option::Option::Some(is.read_uint32()?);
                 },
-                72 => {
+                64 => {
                     self.bytes_written = ::std::option::Option::Some(is.read_uint64()?);
                 },
                 tag => {
@@ -1419,14 +1427,11 @@ impl ::protobuf::Message for ProcessActivity {
         if let Some(v) = self.writes {
             my_size += ::protobuf::rt::uint32_size(6, v);
         }
-        if let Some(v) = self.releases {
+        if let Some(v) = self.executable {
             my_size += ::protobuf::rt::uint32_size(7, v);
         }
-        if let Some(v) = self.executable {
-            my_size += ::protobuf::rt::uint32_size(8, v);
-        }
         if let Some(v) = self.bytes_written {
-            my_size += ::protobuf::rt::uint64_size(9, v);
+            my_size += ::protobuf::rt::uint64_size(8, v);
         }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
@@ -1452,14 +1457,11 @@ impl ::protobuf::Message for ProcessActivity {
         if let Some(v) = self.writes {
             os.write_uint32(6, v)?;
         }
-        if let Some(v) = self.releases {
+        if let Some(v) = self.executable {
             os.write_uint32(7, v)?;
         }
-        if let Some(v) = self.executable {
-            os.write_uint32(8, v)?;
-        }
         if let Some(v) = self.bytes_written {
-            os.write_uint64(9, v)?;
+            os.write_uint64(8, v)?;
         }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
@@ -1484,7 +1486,6 @@ impl ::protobuf::Message for ProcessActivity {
         self.mappings = ::std::option::Option::None;
         self.protections = ::std::option::Option::None;
         self.writes = ::std::option::Option::None;
-        self.releases = ::std::option::Option::None;
         self.executable = ::std::option::Option::None;
         self.bytes_written = ::std::option::Option::None;
         self.special_fields.clear();
@@ -1498,7 +1499,6 @@ impl ::protobuf::Message for ProcessActivity {
             mappings: ::std::option::Option::None,
             protections: ::std::option::Option::None,
             writes: ::std::option::Option::None,
-            releases: ::std::option::Option::None,
             executable: ::std::option::Option::None,
             bytes_written: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
@@ -1532,27 +1532,28 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     td.ModuleR\x07modules\x12=\n\x0fother_processes\x18\x05\x20\x03(\x0b2\
     \x14.ttd.ProcessActivityR\x0eotherProcesses\"<\n\x08Position\x12\x1a\n\
     \x08sequence\x18\x01\x20\x01(\x04R\x08sequence\x12\x14\n\x05steps\x18\
-    \x02\x20\x01(\x04R\x05steps\"\xff\x01\n\x06Region\x12\x12\n\x04base\x18\
-    \x01\x20\x01(\x04R\x04base\x12\x12\n\x04size\x18\x02\x20\x01(\x04R\x04si\
-    ze\x12\x1e\n\nprotection\x18\x03\x20\x01(\rR\nprotection\x12\x1e\n\nexec\
-    utable\x18\x04\x20\x01(\x08R\nexecutable\x12\x19\n\x08is_image\x18\x05\
-    \x20\x01(\x08R\x07isImage\x12\x16\n\x06writes\x18\x06\x20\x01(\x04R\x06w\
-    rites\x120\n\x0callocated_at\x18\x07\x20\x01(\x0b2\r.ttd.PositionR\x0bal\
-    locatedAt\x12(\n\x08freed_at\x18\x08\x20\x01(\x0b2\r.ttd.PositionR\x07fr\
-    eedAt\"\x84\x01\n\x06Module\x12\x12\n\x04name\x18\x01\x20\x01(\tR\x04nam\
-    e\x12\x12\n\x04path\x18\x02\x20\x01(\tR\x04path\x12\x12\n\x04base\x18\
-    \x03\x20\x01(\x04R\x04base\x12\x12\n\x04size\x18\x04\x20\x01(\x04R\x04si\
-    ze\x12*\n\tloaded_at\x18\x05\x20\x01(\x0b2\r.ttd.PositionR\x08loadedAt\"\
-    \xac\x02\n\x0fProcessActivity\x12\x16\n\x06handle\x18\x01\x20\x01(\x04R\
-    \x06handle\x12(\n\x08first_at\x18\x02\x20\x01(\x0b2\r.ttd.PositionR\x07f\
-    irstAt\x12\x20\n\x0ballocations\x18\x03\x20\x01(\rR\x0ballocations\x12\
-    \x1a\n\x08mappings\x18\x04\x20\x01(\rR\x08mappings\x12\x20\n\x0bprotecti\
-    ons\x18\x05\x20\x01(\rR\x0bprotections\x12\x16\n\x06writes\x18\x06\x20\
-    \x01(\rR\x06writes\x12\x1a\n\x08releases\x18\x07\x20\x01(\rR\x08releases\
-    \x12\x1e\n\nexecutable\x18\x08\x20\x01(\rR\nexecutable\x12#\n\rbytes_wri\
-    tten\x18\t\x20\x01(\x04R\x0cbytesWrittenBh\xfa\x92\x19d\n\x03ttd\x12\x07\
-    ttd.Ttd\x1a\nttd-module\"HDescribes\x20the\x20Time\x20Travel\x20Debuggin\
-    g\x20trace\x20whose\x20memory\x20is\x20being\x20scanned.b\x06proto2\
+    \x02\x20\x01(\x04R\x05steps\"\xbd\x02\n\x06Region\x12\x12\n\x04base\x18\
+    \x01\x20\x01(\x04R\x04base\x12\x1e\n\nprotection\x18\x02\x20\x01(\rR\npr\
+    otection\x12\x1e\n\nexecutable\x18\x03\x20\x01(\x08R\nexecutable\x12'\n\
+    \x0fall_protections\x18\x04\x20\x01(\rR\x0eallProtections\x12'\n\x0fever\
+    _executable\x18\x05\x20\x01(\x08R\x0eeverExecutable\x12\x19\n\x08is_imag\
+    e\x18\x06\x20\x01(\x08R\x07isImage\x12\x16\n\x06writes\x18\x07\x20\x01(\
+    \x04R\x06writes\x120\n\x0callocated_at\x18\x08\x20\x01(\x0b2\r.ttd.Posit\
+    ionR\x0ballocatedAt\x12(\n\x08freed_at\x18\t\x20\x01(\x0b2\r.ttd.Positio\
+    nR\x07freedAt\"\x84\x01\n\x06Module\x12\x12\n\x04name\x18\x01\x20\x01(\t\
+    R\x04name\x12\x12\n\x04path\x18\x02\x20\x01(\tR\x04path\x12\x12\n\x04bas\
+    e\x18\x03\x20\x01(\x04R\x04base\x12\x12\n\x04size\x18\x04\x20\x01(\x04R\
+    \x04size\x12*\n\tloaded_at\x18\x05\x20\x01(\x0b2\r.ttd.PositionR\x08load\
+    edAt\"\x90\x02\n\x0fProcessActivity\x12\x16\n\x06handle\x18\x01\x20\x01(\
+    \x04R\x06handle\x12(\n\x08first_at\x18\x02\x20\x01(\x0b2\r.ttd.PositionR\
+    \x07firstAt\x12\x20\n\x0ballocations\x18\x03\x20\x01(\rR\x0ballocations\
+    \x12\x1a\n\x08mappings\x18\x04\x20\x01(\rR\x08mappings\x12\x20\n\x0bprot\
+    ections\x18\x05\x20\x01(\rR\x0bprotections\x12\x16\n\x06writes\x18\x06\
+    \x20\x01(\rR\x06writes\x12\x1e\n\nexecutable\x18\x07\x20\x01(\rR\nexecut\
+    able\x12#\n\rbytes_written\x18\x08\x20\x01(\x04R\x0cbytesWrittenBh\xfa\
+    \x92\x19d\n\x03ttd\x12\x07ttd.Ttd\x1a\nttd-module\"HDescribes\x20the\x20\
+    Time\x20Travel\x20Debugging\x20trace\x20whose\x20memory\x20is\x20being\
+    \x20scanned.b\x06proto2\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file

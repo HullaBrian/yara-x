@@ -1,8 +1,10 @@
 /*! What the `ttd` module needs to know for each scan. */
 use yara_x::{ScanOptions, Scanner};
 
+use crate::Error;
+use crate::protection::Protections;
 use crate::report::RegionReport;
-use crate::{Error, Position};
+use crate::schedule::Moment;
 
 #[cfg(feature = "module")]
 mod imp {
@@ -13,31 +15,42 @@ mod imp {
     use yara_x::mods::ttd_trace::Trace;
 
     use super::*;
+    use crate::Position;
+    use crate::report::is_executable;
 
     #[derive(Clone)]
     pub(crate) struct Facts {
         output: Ttd,
         trace: Arc<Trace>,
+        protections: Arc<Protections>,
     }
 
     impl Facts {
         pub fn new(output: Ttd, trace: Trace) -> Self {
-            Self { output, trace: Arc::new(trace) }
+            Self {
+                output,
+                trace: Arc::new(trace),
+                protections: Arc::default(),
+            }
         }
 
         /// Returns the facts for scanning some region.
-        pub fn for_region(&self, report: &RegionReport) -> Self {
+        pub fn for_region(
+            &self,
+            report: &RegionReport,
+            protections: Protections,
+        ) -> Self {
             let mut region = ttd::Region::new();
             region.set_base(report.base);
-            region.set_size(report.size);
-            region.set_protection(report.protection);
-            region.set_executable(report.is_executable());
+            region.set_all_protections(report.protection);
+            region.set_ever_executable(report.is_executable());
             region.set_is_image(report.is_image);
             region.allocated_at = Some(report.allocated_at.into()).into();
             region.freed_at = report.freed_at.map(Into::into).into();
 
             let mut facts = self.clone();
             facts.output.region = Some(region).into();
+            facts.protections = Arc::new(protections);
             facts
         }
 
@@ -45,15 +58,22 @@ mod imp {
             self.output.region.mut_or_insert_default().set_writes(writes);
         }
 
-        /// Prepares a scan of the region as it was at `position`.
+        /// Prepares a scan of the region as it was at some moment.
         pub fn apply<'a>(
             &self,
             scanner: &mut Scanner,
             options: ScanOptions<'a>,
-            position: Position,
+            moment: Moment,
         ) -> Result<ScanOptions<'a>, Error> {
             let mut output = self.output.clone();
-            output.position = Some(position.into()).into();
+            output.position = Some(moment.position.into()).into();
+            if let Some(protection) =
+                self.protections.between(moment.since, moment.until)
+            {
+                let region = output.region.mut_or_insert_default();
+                region.set_protection(protection);
+                region.set_executable(is_executable(protection));
+            }
             scanner.set_module_output(Box::new(output))?;
             Ok(options.set_ttd_trace(self.trace.clone()))
         }
@@ -78,7 +98,7 @@ mod imp {
     pub(crate) enum Facts {}
 
     impl Facts {
-        pub fn for_region(&self, _: &RegionReport) -> Self {
+        pub fn for_region(&self, _: &RegionReport, _: Protections) -> Self {
             match *self {}
         }
         pub fn set_writes(&mut self, _: u64) {
@@ -88,7 +108,7 @@ mod imp {
             &self,
             _: &mut Scanner,
             _: ScanOptions<'a>,
-            _: Position,
+            _: Moment,
         ) -> Result<ScanOptions<'a>, Error> {
             match *self {}
         }
