@@ -16,6 +16,9 @@ use clap_mangen::roff::{Inline, Roff, bold, italic, roman};
 /// UPDATE_MANPAGES=1 CARGO_BIN_EXE_yr=target/debug/yr \
 ///     cargo test -p yara-x-cli --bin yr man_pages_are_up_to_date
 /// ```
+// The man pages in the repository are those of the default build, without the
+// options for scanning TTD traces.
+#[cfg_attr(feature = "ttd", ignore)]
 #[test]
 fn man_pages_are_up_to_date() {
     let man_dir = Path::new("man");

@@ -272,6 +272,7 @@ jobs:
         cargo publish -p yara-x-fmt
         cargo publish -p yara-x
         cargo publish -p yara-x-capi
+        cargo publish -p yara-x-ttd
         cargo publish -p yara-x-cli
 
   publish-py:

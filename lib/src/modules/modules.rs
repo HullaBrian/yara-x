@@ -35,6 +35,8 @@ mod test_proto2;
 mod test_proto3;
 #[cfg(feature = "time-module")]
 mod time;
+#[cfg(feature = "ttd-module")]
+mod ttd;
 #[cfg(feature = "vba-module")]
 mod vba;
 #[cfg(feature = "vt-module")]

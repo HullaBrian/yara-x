@@ -25,6 +25,7 @@ members = [
     "proto",
     "py",
     "ls",
+    "ttd",
 ]
 exclude = ["examples/custom-module"]
 resolver = "3"
@@ -121,6 +122,7 @@ yara-x-fmt = { path = "fmt", version = "=1.25.0" }
 yara-x-macros = { path = "macros", version = "=1.25.0" }
 yara-x-parser = { path = "parser", version = "=1.25.0" }
 yara-x-proto = { path = "proto", version = "=1.25.0" }
+yara-x-ttd = { path = "ttd", version = "=1.25.0" }
 zip = { version = "9.8.2", default-features = false }
 tinyzip = "0.4.0"
 simd-adler32 = "0.3.10"

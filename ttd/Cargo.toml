@@ -1,0 +1,30 @@
+[package]
+name = "yara-x-ttd"
+description = """
+Scan Microsoft Time Travel Debugging traces with YARA-X.
+"""
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+readme.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+# Support for rules that use the `ttd` module. Not enabled by default because
+# this crate is part of the workspace, and the module would become available in
+# every other crate when they are built together.
+module = ["yara-x/ttd-module"]
+
+# Builds the unit tests of the C++ code and runs them as part of this crate's
+# tests. Has an effect only where the C++ code is built.
+cpp-tests = []
+
+[dependencies]
+thiserror = { workspace = true }
+yara-x = { workspace = true }
+
+[build-dependencies]
+cc = "1.2"

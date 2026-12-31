@@ -24,6 +24,7 @@ jobs:
           - macos
           - 32bits
           - windows-msvc
+          - windows-msvc-ttd
           - windows-arm
           - windows-gnu
           - windows-32bits
@@ -84,6 +85,18 @@ jobs:
             rust: stable
             target: x86_64-pc-windows-msvc
             args: "--features=rules-profiling"
+            rust_flags: "-Awarnings"
+            experimental: false
+            use_cache: true
+
+          # Scanning TTD traces is supported only in this platform. The replay
+          # engine is not available here, tests don't need it.
+          - build: windows-msvc-ttd
+            os: windows-latest
+            rust: stable
+            target: x86_64-pc-windows-msvc
+            args: "-p yara-x -p yara-x-ttd -p yara-x-cli --features=yara-x-ttd/cpp-tests,yara-x-cli/ttd"
+            cli_args: "--features=ttd"
             rust_flags: "-Awarnings"
             experimental: false
             use_cache: true
@@ -208,7 +221,7 @@ jobs:
           RUSTFLAGS: ${{ matrix.rust_flags }}
 
       - name: Run tests for CLI
-        run: cargo test --target ${{ matrix.target }} -p yara-x-cli --bin yr
+        run: cargo test --target ${{ matrix.target }} -p yara-x-cli --bin yr ${{ matrix.cli_args }}
         env:
           CARGO_BIN_EXE_yr: ${{ github.workspace }}/target/${{ matrix.target }}/debug/yr
           RUSTFLAGS: ${{ matrix.rust_flags }}

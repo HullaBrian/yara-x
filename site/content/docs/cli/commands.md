@@ -410,6 +410,64 @@ Abort scanning after the given number of seconds. The timeout applies to the
 entire scan operation (not per file). When the timeout is exceeded, scanning is
 aborted and `yr` exits with code `124`.
 
+### --no-ttd, --ttd-mode, --ttd-rebuild-index, --ttd-runtime
+
+See [Scanning TTD traces](#scanning-ttd-traces).
+
+### Scanning TTD traces
+
+`yr` can scan the memory recorded in a Microsoft
+[Time Travel Debugging](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/time-travel-debugging-overview)
+trace (a `.run` file). This is not available by default, `yr` must be built in
+64-bits Windows with:
+
+```shell
+cargo build --release -p yara-x-cli --features ttd
+```
+
+It also needs `TTDReplay.dll` and `TTDReplayCPU.dll`, which can't be
+redistributed. They are part of WinDbg, in the `amd64\ttd` directory where it is
+installed. Copy both to the directory where `yr.exe` is, or to any other one and
+indicate it with `--ttd-runtime <DIR>` or the `YRX_TTD_RUNTIME` environment
+variable.
+
+Traces are recognized by their content, no option is needed:
+
+```shell
+yr scan rules.yar sample.run
+```
+
+```
+my_rule sample.run 0xdc0000 @ 105a:4d3
+```
+
+The trace is replayed for finding the memory that the program allocated or
+mapped, plus the program's own image, and every region is scanned multiple times
+with the contents it had at different moments. That finds data that was
+decrypted and wiped later. The output shows the address of the region and the
+first position in which the rule matched, where you can go in WinDbg with
+`!tt 105a:4d3`. In the JSON formats this information is in the `ttd` field.
+
+What to keep in mind:
+
+* Each region is scanned on its own. Offsets are relative to the start of the
+  region, and `filesize` is its size.
+* The contents of other modules (DLLs) are not scanned.
+* The first time that a trace is scanned an index is created next to it, in a
+  file with extension `.idx`. WinDbg does the same.
+* With `--negate`, the rules shown are those that didn't match in any region.
+  With `--count`, each rule is counted once.
+* The [`ttd` module]({{< ref "ttd.md" >}}) allows using details about the region
+  and the behaviour of the program in your rules.
+
+These options control how traces are scanned:
+
+* `--no-ttd`: scans the trace file itself, as any other file.
+* `--ttd-mode <MODE>`: a number from 0 (fastest) to 3 (scans every state worth
+  scanning). The default value is 1.
+* `--ttd-rebuild-index`: replaces the index of the trace when it can't be used.
+* `--ttd-runtime <DIR>`: the directory containing `TTDReplay.dll`.
+
 
 ------
 

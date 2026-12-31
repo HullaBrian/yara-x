@@ -53,6 +53,12 @@ rules-profiling = ["yara-x/rules-profiling"]
 # time at the cost of larger, platform-specific compiled-rule files.
 native-code-serialization = ["yara-x/native-code-serialization"]
 
+# Scan the memory recorded in Microsoft Time Travel Debugging (TTD) traces,
+# and enable the `ttd` module. Traces can be scanned only by 64-bits Windows
+# builds (x86_64-pc-windows-msvc), and the replay engine that comes with WinDbg
+# is required at runtime.
+ttd = ["dep:yara-x-ttd", "yara-x-ttd/module"]
+
 # Enables the use of wasmtime's Pulley bytecode interpreter instead of the default
 # Cranelift JIT compiler. See the documentation in the `yara-x` core library for details.
 pulley = ["yara-x/pulley"]
@@ -60,7 +66,7 @@ pulley = ["yara-x/pulley"]
 [dependencies]
 anyhow = { workspace = true }
 ascii_tree = { workspace = true }
-clap = { workspace = true, features = ["cargo", "derive"] }
+clap = { workspace = true, features = ["cargo", "derive", "env"] }
 clap_complete = { workspace = true }
 encoding_rs = { workspace = true }
 figment = { workspace = true, features = ["toml"] }
@@ -79,6 +85,7 @@ yara-x = { workspace = true, default-features = true, features = ["parallel-comp
 yara-x-parser = { workspace = true }
 yara-x-proto = { workspace = true }
 yara-x-fmt = { workspace = true }
+yara-x-ttd = { workspace = true, optional = true }
 
 chardetng = "1.0.0"
 crossbeam = "0.8.5"

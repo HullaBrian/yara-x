@@ -4581,6 +4581,7 @@ dependencies = [
  "yara-x-fmt",
  "yara-x-parser",
  "yara-x-proto",
+ "yara-x-ttd",
 ]
 
 [[package]]
@@ -4707,6 +4708,15 @@ dependencies = [
  "yara-x-fmt",
  "yara-x-parser",
  "yara-x-proto",
+]
+
+[[package]]
+name = "yara-x-ttd"
+version = "1.25.0"
+dependencies = [
+ "cc",
+ "thiserror 2.0.21",
+ "yara-x",
 ]
 
 [[package]]

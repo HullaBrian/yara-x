@@ -1,0 +1,86 @@
+syntax = "proto2";
+import "yara.proto";
+
+package ttd;
+
+option (yara.module_options) = {
+  name : "ttd"
+  root_message: "ttd.Ttd"
+  cargo_feature: "ttd-module"
+  description: "Describes the Time Travel Debugging trace whose memory is being scanned."
+};
+
+message Ttd {
+  // Architecture of the recorded program: "x86" or "x64".
+  optional string arch = 1;
+  // Position in the trace at which the memory had the scanned contents.
+  optional Position position = 2;
+  // Memory region whose contents are being scanned.
+  optional Region region = 3;
+  // Modules loaded during the recording, in load order.
+  repeated Module modules = 4;
+  // What the program did to the memory of other processes, one entry per
+  // process handle.
+  repeated ProcessActivity other_processes = 5;
+}
+
+message Position {
+  // First half of the position, as shown by WinDbg.
+  optional uint64 sequence = 1;
+  // Second half of the position, as shown by WinDbg.
+  optional uint64 steps = 2;
+}
+
+message Region {
+  // Address where the region starts.
+  optional uint64 base = 1;
+  // Size of the region in bytes.
+  optional uint64 size = 2;
+  // Every PAGE_* protection the region had, combined.
+  optional uint32 protection = 3;
+  // True if the region was executable at any time.
+  optional bool executable = 4;
+  // True if the region is the recorded program's own image.
+  optional bool is_image = 5;
+  // Number of writes to the region during the whole recording.
+  optional uint64 writes = 6;
+  // When the region was allocated or mapped.
+  optional Position allocated_at = 7;
+  // When the region was freed. Undefined if it never was.
+  optional Position freed_at = 8;
+}
+
+message Module {
+  // File name of the module.
+  optional string name = 1;
+  // Full path of the module on the recorded machine.
+  optional string path = 2;
+  // Address where the module was loaded.
+  optional uint64 base = 3;
+  // Size of the module in memory.
+  optional uint64 size = 4;
+  // When the module was loaded.
+  optional Position loaded_at = 5;
+}
+
+message ProcessActivity {
+  // Handle the program used for the other process.
+  optional uint64 handle = 1;
+  // When the program first used the handle for a memory operation.
+  optional Position first_at = 2;
+  // Number of memory allocations in the other process.
+  optional uint32 allocations = 3;
+  // Number of sections mapped into the other process.
+  optional uint32 mappings = 4;
+  // Number of protection changes in the other process.
+  optional uint32 protections = 5;
+  // Number of writes to the other process.
+  optional uint32 writes = 6;
+  // Number of times memory of the other process was freed or unmapped.
+  optional uint32 releases = 7;
+  // How many of the allocations, mappings and protection changes asked for
+  // executable memory.
+  optional uint32 executable = 8;
+  // Number of bytes the program asked to write to the other process.
+  optional uint64 bytes_written = 9;
+}

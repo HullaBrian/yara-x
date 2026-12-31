@@ -264,6 +264,10 @@ test_proto3-module = []
 # conditions of a rule to check against other epoch time.
 time-module = []
 
+# The `ttd` module describes the Time Travel Debugging trace whose memory is
+# being scanned. It is useful only together with the `yara-x-ttd` crate.
+ttd-module = []
+
 # The `vba` module
 vba-module = [
     "olecf-module",
@@ -304,6 +308,8 @@ default-modules = [
     "pe-module",
     "string-module",
     "time-module",
+    # Useful only together with the `yara-x-ttd` crate.
+    # "ttd-module",
     # Test modules are not enabled by default. They are only built when
     # running this crate's own tests, see the dev-dependencies below.
     # Still experimental

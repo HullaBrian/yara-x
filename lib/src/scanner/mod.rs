@@ -165,6 +165,8 @@ pub struct ProfilingData<'r> {
 #[derive(Debug, Default)]
 pub struct ScanOptions<'a> {
     module_metadata: HashMap<&'a str, &'a [u8]>,
+    #[cfg(feature = "ttd-module")]
+    ttd_trace: Option<std::sync::Arc<crate::mods::ttd_trace::Trace>>,
 }
 
 impl<'a> ScanOptions<'a> {
@@ -173,7 +175,7 @@ impl<'a> ScanOptions<'a> {
     ///
     /// Use other methods to add additional information.
     pub fn new() -> Self {
-        Self { module_metadata: Default::default() }
+        Self::default()
     }
 
     /// Adds metadata for a YARA module.
@@ -183,6 +185,18 @@ impl<'a> ScanOptions<'a> {
         metadata: &'a [u8],
     ) -> Self {
         self.module_metadata.insert(module_name, metadata);
+        self
+    }
+
+    /// Sets the trace queried by the functions in the `ttd` module.
+    ///
+    /// The fields in the module are set with [`Scanner::set_module_output`].
+    #[cfg(feature = "ttd-module")]
+    pub fn set_ttd_trace(
+        mut self,
+        trace: std::sync::Arc<crate::mods::ttd_trace::Trace>,
+    ) -> Self {
+        self.ttd_trace = Some(trace);
         self
     }
 }
@@ -929,6 +943,14 @@ impl<'r> Scanner<'r> {
         // Create the context that will be passed to the main function of each
         // module.
         let mut mod_ctx = ModuleContext::default();
+
+        #[cfg(feature = "ttd-module")]
+        let mut options = options;
+        #[cfg(feature = "ttd-module")]
+        if let Some(trace) = options.as_mut().and_then(|o| o.ttd_trace.take())
+        {
+            mod_ctx.set_ttd_trace(trace);
+        }
 
         // For each item in options.module_metadata, check if the module name
         // is actually a registered module, and then add the corresponding

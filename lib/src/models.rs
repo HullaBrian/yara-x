@@ -12,7 +12,7 @@ use crate::scanner::{ScanContext, ScanState};
 use crate::{Rules, compiler, scanner};
 
 /// Kinds of patterns.
-#[derive(Serialize, Deserialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 pub enum PatternKind {
     /// The pattern is a plain text string.
     Text,
@@ -23,6 +23,7 @@ pub enum PatternKind {
 }
 
 /// A structure that describes a rule.
+#[derive(Clone)]
 pub struct Rule<'a, 'r> {
     pub(crate) ctx: Option<&'a ScanContext<'r, 'a>>,
     pub(crate) rules: &'r Rules,

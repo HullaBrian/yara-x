@@ -121,6 +121,12 @@ impl<'a> ModuleContext<'a> {
     {
         self.module_state.get_mut()
     }
+
+    /// Sets the trace that functions in the `ttd` module query.
+    #[cfg(feature = "ttd-module")]
+    pub(crate) fn set_ttd_trace(&mut self, trace: std::sync::Arc<ttd::Trace>) {
+        self.module_state::<ttd::State>().0 = Some(trace);
+    }
 }
 
 /// The trait implemented by all registered modules.
@@ -361,6 +367,21 @@ pub mod mods {
     pub use super::protos::pe;
     /// Data structure returned by the `pe` module.
     pub use super::protos::pe::PE;
+
+    /// Data structures defined by the `ttd` module.
+    ///
+    /// The main structure produced by the module is [`ttd::Ttd`]. The rest
+    /// of them are used by one or more fields in the main structure.
+    ///
+    pub use super::protos::ttd;
+    /// Data structure returned by the `ttd` module.
+    pub use super::protos::ttd::Ttd;
+
+    /// Information about a whole trace, used by functions in the `ttd` module.
+    #[cfg(feature = "ttd-module")]
+    pub mod ttd_trace {
+        pub use crate::modules::ttd::Trace;
+    }
 
     /// Data structures defined by the `zip` module.
     ///

@@ -288,3 +288,21 @@ Examples:
 
 --recursive
 --recursive=3"#;
+
+#[cfg(feature = "ttd")]
+pub const TTD_MODE_LONG_HELP: &str = r#"How thoroughly TTD traces are scanned
+
+The contents of each memory region are scanned multiple times, as they were at
+different positions of the trace. The mode controls how many:
+
+0: Fewer, up to 64 per region. For a fast first look at large traces.
+1: Up to 256 per region.
+2: More, up to 1024 per region.
+3: Every time that new content is about to be overwritten. Slow."#;
+
+#[cfg(feature = "ttd")]
+pub const TTD_RUNTIME_LONG_HELP: &str = r#"Directory containing TTDReplay.dll
+
+TTDReplay.dll and TTDReplayCPU.dll are required for scanning TTD traces. They
+are part of WinDbg, copy them from there to the directory where this program is,
+or use this option for indicating where they are."#;

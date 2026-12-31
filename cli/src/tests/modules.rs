@@ -46,7 +46,7 @@ fn modules_list_goldenfile() {
     // even when this test binary is built with default features. Verify any
     // optional module row is aligned and non-empty, then compare the default
     // rows against the goldenfile.
-    let optional = ["magic", "msi", "olecf", "vba"];
+    let optional = ["magic", "msi", "olecf", "ttd", "vba"];
     let mut filtered = String::new();
     for (line, name) in lines.iter().zip(&names) {
         if optional.contains(name) {

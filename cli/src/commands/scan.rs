@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::cmp::min;
 use std::fs::File;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::Mutex;
@@ -28,6 +29,9 @@ use crate::console::Draw;
 use crate::walk::Message;
 use crate::{EXIT_TIMEOUT, help, walk};
 
+#[cfg(feature = "ttd")]
+mod ttd;
+
 #[derive(Clone, ValueEnum)]
 enum OutputFormats {
     /// Default output format.
@@ -40,7 +44,7 @@ enum OutputFormats {
 
 #[rustfmt::skip]
 pub fn scan() -> Command {
-    super::command("scan")
+    let command = super::command("scan")
         .about("Scan a file or directory")
         .long_about(help::SCAN_LONG_HELP)
         .arg(
@@ -131,7 +135,12 @@ pub fn scan() -> Command {
                 .help("Abort scanning after the given number of seconds")
                 .long_help(help::TIMEOUT_LONG_HELP)
                 .value_parser(value_parser!(u64).range(1..))
-    ]))
+    ]));
+
+    #[cfg(feature = "ttd")]
+    let command = command.args(ttd::args());
+
+    command
 }
 
 #[cfg(feature = "rules-profiling")]
@@ -323,6 +332,9 @@ pub fn exec_scan(args: &ArgMatches, config: &Config) -> anyhow::Result<()> {
         }
     };
 
+    #[cfg(feature = "ttd")]
+    let trace_scanner = ttd::TraceScanner::new(args, rules_ref);
+
     #[cfg(feature = "rules-profiling")]
     let slowest_rules: Mutex<Vec<ProfilingData>> = Mutex::new(Vec::new());
 
@@ -358,6 +370,16 @@ pub fn exec_scan(args: &ArgMatches, config: &Config) -> anyhow::Result<()> {
             },
             // File handler. Called for every file found while walking the path.
             |state, output, file_path, scanner| {
+                #[cfg(feature = "ttd")]
+                if trace_scanner.accepts(&file_path) {
+                    return trace_scanner.scan(
+                        &file_path,
+                        state,
+                        output_handler.as_ref(),
+                        output,
+                    );
+                }
+
                 if !disable_console_logs {
                     let output = output.clone();
                     let path = file_path.display().to_string();
@@ -635,7 +657,7 @@ mod output_handler {
     use std::collections::HashMap;
     use yara_x::PatternKind;
 
-    #[derive(serde::Serialize)]
+    #[derive(serde::Serialize, Clone)]
     struct PatternJson {
         identifier: String,
         offset: usize,
@@ -657,6 +679,9 @@ mod output_handler {
         tags: Option<Vec<String>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         strings: Option<Vec<PatternJson>>,
+        #[cfg(feature = "ttd")]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ttd: Option<ttd::TraceJson>,
     }
 
     #[derive(serde::Serialize)]
@@ -692,6 +717,8 @@ mod output_handler {
                 strings: output_options
                     .include_strings
                     .map(|limit| patterns_to_json(rule.patterns(), limit)),
+                #[cfg(feature = "ttd")]
+                ttd: None,
             })
             .collect()
     }
@@ -704,46 +731,70 @@ mod output_handler {
             .flat_map(|pattern| {
                 let identifier = pattern.identifier();
 
-                pattern.matches().map(|pattern_match| {
-                    let match_range = pattern_match.range();
-                    let match_data = pattern_match.data();
-
-                    let more_bytes_message =
-                        match match_data.len().saturating_sub(string_limit) {
-                            0 => None,
-                            n => Some(format!(" ... {n} more bytes")),
-                        };
-
-                    let string = match_data
-                        .iter()
-                        .take(string_limit)
-                        .flat_map(|char| char.escape_ascii())
-                        .map(|c| c as char)
-                        .chain(
-                            more_bytes_message
-                                .iter()
-                                .flat_map(|msg| msg.chars()),
-                        )
-                        .collect::<String>();
-
-                    PatternJson {
-                        identifier: identifier.to_owned(),
-                        offset: match_range.start,
-                        r#match: string,
-                        xor_key: pattern_match.xor_key(),
-                        plaintext: pattern_match.xor_key().map(|xor_key| {
-                            match_data
-                                .iter()
-                                .take(string_limit)
-                                .map(|char| char ^ xor_key)
-                                .flat_map(|char| char.escape_ascii())
-                                .map(|char| char as char)
-                                .collect()
-                        }),
-                    }
+                pattern.matches().map(move |pattern_match| {
+                    let data = pattern_match.data();
+                    match_to_json(
+                        identifier,
+                        pattern_match.range(),
+                        &data[..min(data.len(), string_limit)],
+                        pattern_match.xor_key(),
+                    )
                 })
             })
             .collect()
+    }
+
+    /// Returns the JSON for a match at `range`. `data` can be shorter than the
+    /// range if the matching data was truncated.
+    fn match_to_json(
+        identifier: &str,
+        range: Range<usize>,
+        data: &[u8],
+        xor_key: Option<u8>,
+    ) -> PatternJson {
+        let mut string = data.escape_ascii().to_string();
+
+        if range.len() > data.len() {
+            string.push_str(&format!(
+                " ... {} more bytes",
+                range.len() - data.len()
+            ));
+        }
+
+        PatternJson {
+            identifier: identifier.to_owned(),
+            offset: range.start,
+            r#match: string,
+            xor_key,
+            plaintext: xor_key.map(|xor_key| {
+                data.iter()
+                    .flat_map(|b| (b ^ xor_key).escape_ascii())
+                    .map(|c| c as char)
+                    .collect()
+            }),
+        }
+    }
+
+    #[cfg(feature = "ttd")]
+    fn trace_patterns_to_json(
+        output_options: &OutputOptions,
+        trace_match: &ttd::TraceMatch,
+    ) -> Option<Vec<PatternJson>> {
+        output_options.include_strings.map(|_| {
+            trace_match
+                .found
+                .iter()
+                .flat_map(|(_, hit)| &hit.matches)
+                .map(|m| {
+                    match_to_json(
+                        &m.identifier,
+                        m.range.clone(),
+                        &m.data,
+                        m.xor_key,
+                    )
+                })
+                .collect()
+        })
     }
 
     /// Trait implemented by all output handlers like [`TextOutputHandler`],
@@ -759,6 +810,16 @@ mod output_handler {
             scan_results: &mut dyn Iterator<Item = Rule>,
             output: &Sender<Message>,
         ) -> bool;
+
+        /// Like [`OutputHandler::on_file_scanned`], but for traces.
+        #[cfg(feature = "ttd")]
+        fn on_trace_scanned(
+            &self,
+            file_path: &Path,
+            matches: &[ttd::TraceMatch],
+            output: &Sender<Message>,
+        ) -> bool;
+
         /// Called when the last file has been scanned.
         fn on_done(&self) {}
     }
@@ -771,6 +832,110 @@ mod output_handler {
         pub(super) fn new(output_options: OutputOptions) -> Self {
             Self { output_options }
         }
+
+        /// Returns the rule's name, and the rest of the information about the
+        /// rule that the user asked for.
+        fn rule_to_string(&self, matching_rule: &Rule) -> String {
+            let mut msg = if self.output_options.include_namespace {
+                format!(
+                    "{}:{}",
+                    matching_rule.namespace().paint(Cyan).bold(),
+                    matching_rule.identifier().paint(Cyan).bold()
+                )
+            } else {
+                format!("{}", matching_rule.identifier().paint(Cyan).bold())
+            };
+
+            let tags = matching_rule.tags();
+
+            if self.output_options.include_tags && !tags.is_empty() {
+                msg.push_str(" [");
+                for (pos, tag) in tags.with_position() {
+                    msg.push_str(tag.identifier());
+                    if !pos.is_last {
+                        msg.push(',');
+                    }
+                }
+                msg.push(']');
+            }
+
+            let metadata = matching_rule.metadata();
+
+            if self.output_options.include_meta && !metadata.is_empty() {
+                msg.push_str(" [");
+                for (pos, (m, v)) in metadata.with_position() {
+                    match v {
+                        MetaValue::Bool(v) => {
+                            msg.push_str(&format!("{m}={v}"))
+                        }
+                        MetaValue::Integer(v) => {
+                            msg.push_str(&format!("{m}={v}"))
+                        }
+                        MetaValue::Float(v) => {
+                            msg.push_str(&format!("{m}={v}"))
+                        }
+                        MetaValue::String(v) => {
+                            msg.push_str(&format!("{m}=\"{v}\""))
+                        }
+                        MetaValue::Bytes(v) => msg.push_str(&format!(
+                            "{}=\"{}\"",
+                            m,
+                            v.escape_ascii()
+                        )),
+                    };
+                    if !pos.is_last {
+                        msg.push(',');
+                    }
+                }
+                msg.push(']');
+            }
+
+            msg
+        }
+    }
+
+    /// Returns the line that describes a match, preceded by a newline. `data`
+    /// can be shorter than `range` if the matching data was truncated.
+    fn match_to_string(
+        identifier: &str,
+        kind: PatternKind,
+        range: Range<usize>,
+        data: &[u8],
+        xor_key: Option<u8>,
+    ) -> String {
+        let mut match_str =
+            format!("\n{:#x}:{}:{identifier}", range.start, range.len());
+
+        match xor_key {
+            Some(k) => {
+                let plaintext = data.iter().map(|b| b ^ k).collect::<Vec<_>>();
+                match_str.push_str(&format!(
+                    " xor({k:#x},{}): ",
+                    plaintext.escape_ascii()
+                ));
+            }
+            None => match_str.push_str(": "),
+        }
+
+        match kind {
+            PatternKind::Text | PatternKind::Regexp => {
+                match_str.push_str(&data.escape_ascii().to_string());
+            }
+            PatternKind::Hex => {
+                match_str.push_str(
+                    &data.iter().map(|b| format!("{b:02x}")).join(" "),
+                );
+            }
+        }
+
+        if range.len() > data.len() {
+            match_str.push_str(&format!(
+                " ... {} more bytes",
+                range.len() - data.len()
+            ));
+        }
+
+        match_str
     }
 
     impl OutputHandler for TextOutputHandler {
@@ -801,62 +966,7 @@ mod output_handler {
             for matching_rule in scan_results {
                 result = true;
 
-                let mut msg = if self.output_options.include_namespace {
-                    format!(
-                        "{}:{}",
-                        matching_rule.namespace().paint(Cyan).bold(),
-                        matching_rule.identifier().paint(Cyan).bold()
-                    )
-                } else {
-                    format!(
-                        "{}",
-                        matching_rule.identifier().paint(Cyan).bold()
-                    )
-                };
-
-                let tags = matching_rule.tags();
-
-                if self.output_options.include_tags && !tags.is_empty() {
-                    msg.push_str(" [");
-                    for (pos, tag) in tags.with_position() {
-                        msg.push_str(tag.identifier());
-                        if !pos.is_last {
-                            msg.push(',');
-                        }
-                    }
-                    msg.push(']');
-                }
-
-                let metadata = matching_rule.metadata();
-
-                if self.output_options.include_meta && !metadata.is_empty() {
-                    msg.push_str(" [");
-                    for (pos, (m, v)) in metadata.with_position() {
-                        match v {
-                            MetaValue::Bool(v) => {
-                                msg.push_str(&format!("{m}={v}"))
-                            }
-                            MetaValue::Integer(v) => {
-                                msg.push_str(&format!("{m}={v}"))
-                            }
-                            MetaValue::Float(v) => {
-                                msg.push_str(&format!("{m}={v}"))
-                            }
-                            MetaValue::String(v) => {
-                                msg.push_str(&format!("{m}=\"{v}\""))
-                            }
-                            MetaValue::Bytes(v) => msg.push_str(&format!(
-                                "{}=\"{}\"",
-                                m,
-                                v.escape_ascii()
-                            )),
-                        };
-                        if !pos.is_last {
-                            msg.push(',');
-                        }
-                    }
-                    msg.push(']');
-                }
+                let mut msg = self.rule_to_string(&matching_rule);
 
                 msg.push(' ');
                 msg.push_str(&file_path.display().to_string());
@@ -864,76 +974,14 @@ mod output_handler {
                 if let Some(limit) = self.output_options.include_strings {
                     for p in matching_rule.patterns() {
                         for m in p.matches() {
-                            let match_range = m.range();
-                            let match_data = m.data();
-
-                            let mut match_str = format!(
-                                "\n{:#x}:{}:{}",
-                                match_range.start,
-                                match_range.len(),
+                            let data = m.data();
+                            msg.push_str(&match_to_string(
                                 p.identifier(),
-                            );
-
-                            match m.xor_key() {
-                                Some(k) => {
-                                    match_str.push_str(
-                                        format!(" xor({k:#x},").as_str(),
-                                    );
-                                    for b in &match_data
-                                        [..min(match_data.len(), limit)]
-                                    {
-                                        for c in (b ^ k).escape_ascii() {
-                                            match_str.push_str(
-                                                format!("{}", c as char)
-                                                    .as_str(),
-                                            );
-                                        }
-                                    }
-                                    match_str.push_str("): ");
-                                }
-                                _ => {
-                                    match_str.push_str(": ");
-                                }
-                            }
-
-                            let data =
-                                &match_data[..min(match_data.len(), limit)];
-
-                            match p.kind() {
-                                PatternKind::Text | PatternKind::Regexp => {
-                                    for b in data {
-                                        for c in b.escape_ascii() {
-                                            match_str.push_str(
-                                                format!("{}", c as char)
-                                                    .as_str(),
-                                            );
-                                        }
-                                    }
-                                }
-                                PatternKind::Hex => {
-                                    for (pos, b) in data.iter().with_position()
-                                    {
-                                        match_str.push_str(
-                                            format!("{b:02x}").as_str(),
-                                        );
-                                        if !pos.is_last {
-                                            match_str.push(' ');
-                                        }
-                                    }
-                                }
-                            }
-
-                            if match_data.len() > limit {
-                                match_str.push_str(
-                                    format!(
-                                        " ... {} more bytes",
-                                        match_data.len().saturating_sub(limit)
-                                    )
-                                    .as_str(),
-                                );
-                            }
-
-                            msg.push_str(&match_str)
+                                p.kind(),
+                                m.range(),
+                                &data[..min(data.len(), limit)],
+                                m.xor_key(),
+                            ));
                         }
                     }
                 }
@@ -942,6 +990,55 @@ mod output_handler {
             }
 
             result
+        }
+
+        #[cfg(feature = "ttd")]
+        fn on_trace_scanned(
+            &self,
+            file_path: &Path,
+            matches: &[ttd::TraceMatch],
+            output: &Sender<Message>,
+        ) -> bool {
+            if self.output_options.count_only {
+                if !matches.is_empty() {
+                    output
+                        .send(Message::Info(format!(
+                            "{}: {}",
+                            file_path.display(),
+                            matches.len()
+                        )))
+                        .unwrap();
+                }
+                return !matches.is_empty();
+            }
+
+            for m in matches {
+                let mut msg = self.rule_to_string(&m.rule);
+
+                msg.push(' ');
+                msg.push_str(&file_path.display().to_string());
+
+                if let Some((region, hit)) = m.found {
+                    msg.push_str(&format!(
+                        " {:#x} @ {}",
+                        region.base, hit.first_seen
+                    ));
+
+                    for p in &hit.matches {
+                        msg.push_str(&match_to_string(
+                            &p.identifier,
+                            p.kind,
+                            p.range.clone(),
+                            &p.data,
+                            p.xor_key,
+                        ));
+                    }
+                }
+
+                output.send(Message::Info(msg)).unwrap();
+            }
+
+            !matches.is_empty()
         }
     }
 
@@ -1002,17 +1099,55 @@ mod output_handler {
 
             true
         }
-    }
 
-    #[derive(serde::Serialize, Clone)]
-    struct StringJson {
-        identifier: String,
-        offset: usize,
-        r#match: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        xor_key: Option<u8>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        plaintext: Option<String>,
+        #[cfg(feature = "ttd")]
+        fn on_trace_scanned(
+            &self,
+            file_path: &Path,
+            matches: &[ttd::TraceMatch],
+            output: &Sender<Message>,
+        ) -> bool {
+            if matches.is_empty() {
+                return false;
+            }
+
+            let path = file_path.to_string_lossy();
+            let path = path.as_ref();
+
+            let line = if self.output_options.count_only {
+                serde_json::to_string(&JsonCountOutput {
+                    count: matches.len(),
+                    path,
+                })
+            } else {
+                let rules = matches
+                    .iter()
+                    .flat_map(|m| {
+                        let mut rules = rules_to_json(
+                            &self.output_options,
+                            &mut std::iter::once(m.rule.clone()),
+                        );
+                        for rule in rules.iter_mut() {
+                            rule.ttd = m.found.map(Into::into);
+                            rule.strings = trace_patterns_to_json(
+                                &self.output_options,
+                                m,
+                            );
+                        }
+                        rules
+                    })
+                    .collect::<Vec<_>>();
+
+                serde_json::to_string(&JsonOutput {
+                    path,
+                    rules: rules.as_slice(),
+                })
+            };
+
+            output.send(Message::Info(line.unwrap())).unwrap();
+
+            true
+        }
     }
 
     #[derive(serde::Serialize, Clone)]
@@ -1026,7 +1161,10 @@ mod output_handler {
         #[serde(skip_serializing_if = "Option::is_none")]
         tags: Option<Vec<String>>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        strings: Option<Vec<StringJson>>,
+        strings: Option<Vec<PatternJson>>,
+        #[cfg(feature = "ttd")]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ttd: Option<ttd::TraceJson>,
     }
 
     #[derive(serde::Serialize)]
@@ -1045,56 +1183,60 @@ mod output_handler {
             let output_buffer = Default::default();
             Self { output_options, output_buffer }
         }
-    }
 
-    fn patterns_to_string_jsons(
-        patterns: Patterns<'_, '_>,
-        string_limit: usize,
-    ) -> Vec<StringJson> {
-        patterns
-            .flat_map(|pattern| {
-                let identifier = pattern.identifier();
+        // Falls back to the lossy conversion of non-UTF-8 paths, so that they
+        // are reported instead of becoming "".
+        fn rule_to_json(&self, rule: &Rule, path: &Path) -> MatchJson {
+            let meta = self.output_options.include_meta.then(|| {
+                // Group metadata by key to handle duplicate keys.
+                let mut grouped: HashMap<String, Vec<serde_json::Value>> =
+                    HashMap::new();
 
-                pattern.matches().map(|pattern_match| {
-                    let match_range = pattern_match.range();
-                    let match_data = pattern_match.data();
+                for (meta_key, meta_val) in rule.metadata() {
+                    let key = meta_key.to_owned();
+                    let val = serde_json::to_value(meta_val)
+                        .expect("Derived Serialize impl should never fail");
+                    grouped.entry(key).or_default().push(val);
+                }
 
-                    let more_bytes_message =
-                        match match_data.len().saturating_sub(string_limit) {
-                            0 => None,
-                            n => Some(format!(" ... {n} more bytes")),
+                // Single values stay as-is, multiple values become arrays.
+                grouped
+                    .into_iter()
+                    .map(|(k, mut v)| {
+                        let val = if v.len() == 1 {
+                            v.pop().unwrap()
+                        } else {
+                            serde_json::Value::Array(v)
                         };
+                        (k, val)
+                    })
+                    .collect::<HashMap<_, _>>()
+            });
 
-                    let string = match_data
-                        .iter()
-                        .take(string_limit)
-                        .flat_map(|char| char.escape_ascii())
-                        .map(|c| c as char)
-                        .chain(
-                            more_bytes_message
-                                .iter()
-                                .flat_map(|msg| msg.chars()),
-                        )
-                        .collect::<String>();
+            let file = path.to_string_lossy().into_owned();
 
-                    StringJson {
-                        identifier: identifier.to_owned(),
-                        offset: match_range.start,
-                        r#match: string.clone(),
-                        xor_key: pattern_match.xor_key(),
-                        plaintext: pattern_match.xor_key().map(|xor_key| {
-                            match_data
-                                .iter()
-                                .take(string_limit)
-                                .map(|char| char ^ xor_key)
-                                .flat_map(|char| char.escape_ascii())
-                                .map(|char| char as char)
-                                .collect()
-                        }),
-                    }
-                })
-            })
-            .collect()
+            let tags = self.output_options.include_tags.then(|| {
+                rule.tags()
+                    .map(|t| t.identifier().to_string())
+                    .collect::<Vec<_>>()
+            });
+
+            let strings =
+                self.output_options.include_strings.map(|strings_limit| {
+                    patterns_to_json(rule.patterns(), strings_limit)
+                });
+
+            MatchJson {
+                rule: rule.identifier().to_string(),
+                meta,
+                file,
+                raw_path: path.to_path_buf(),
+                tags,
+                strings,
+                #[cfg(feature = "ttd")]
+                ttd: None,
+            }
+        }
     }
 
     impl OutputHandler for JsonOutputHandler {
@@ -1110,66 +1252,13 @@ mod output_handler {
                 return false;
             }
 
-            // Fall back to the scanned path if canonicalize fails, and convert
-            // lossily so non-UTF-8 paths are reported instead of becoming "".
+            // Fall back to the scanned path if canonicalize fails.
             let canonical_path = dunce::canonicalize(file_path)
                 .unwrap_or_else(|_| file_path.to_path_buf());
-            let path = canonical_path.to_string_lossy().into_owned();
 
             // prepare the increment *outside* the critical section
-            let matching_rules = matching_rules.map(|rule| {
-                let meta = self.output_options.include_meta.then(|| {
-                    // Group metadata by key to handle duplicate keys.
-                    let mut grouped: HashMap<String, Vec<serde_json::Value>> =
-                        HashMap::new();
-
-                    for (meta_key, meta_val) in rule.metadata() {
-                        let key = meta_key.to_owned();
-                        let val = serde_json::to_value(meta_val).expect(
-                            "Derived Serialize impl should never fail",
-                        );
-                        grouped.entry(key).or_default().push(val);
-                    }
-
-                    // Single values stay as-is, multiple values become arrays.
-                    grouped
-                        .into_iter()
-                        .map(|(k, mut v)| {
-                            let val = if v.len() == 1 {
-                                v.pop().unwrap()
-                            } else {
-                                serde_json::Value::Array(v)
-                            };
-                            (k, val)
-                        })
-                        .collect::<HashMap<_, _>>()
-                });
-
-                let file = path.clone();
-
-                let tags = self.output_options.include_tags.then(|| {
-                    rule.tags()
-                        .map(|t| t.identifier().to_string())
-                        .collect::<Vec<_>>()
-                });
-
-                let strings =
-                    self.output_options.include_strings.map(|strings_limit| {
-                        patterns_to_string_jsons(
-                            rule.patterns(),
-                            strings_limit,
-                        )
-                    });
-
-                MatchJson {
-                    rule: rule.identifier().to_string(),
-                    meta,
-                    file,
-                    raw_path: canonical_path.clone(),
-                    tags,
-                    strings,
-                }
-            });
+            let matching_rules = matching_rules
+                .map(|rule| self.rule_to_json(&rule, &canonical_path));
 
             {
                 let mut output = self.output_buffer.lock().unwrap();
@@ -1218,6 +1307,27 @@ mod output_handler {
             .expect("Derived Serialize impl should never fail");
 
             println!("{rendered_json}");
+        }
+
+        #[cfg(feature = "ttd")]
+        fn on_trace_scanned(
+            &self,
+            file_path: &Path,
+            matches: &[ttd::TraceMatch],
+            _output: &Sender<Message>,
+        ) -> bool {
+            let canonical_path = dunce::canonicalize(file_path)
+                .unwrap_or_else(|_| file_path.to_path_buf());
+
+            let results = matches.iter().map(|m| MatchJson {
+                ttd: m.found.map(Into::into),
+                strings: trace_patterns_to_json(&self.output_options, m),
+                ..self.rule_to_json(&m.rule, &canonical_path)
+            });
+
+            self.output_buffer.lock().unwrap().extend(results);
+
+            !matches.is_empty()
         }
     }
 }

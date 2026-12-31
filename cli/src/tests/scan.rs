@@ -21,6 +21,38 @@ fn always_true() {
         ));
 }
 
+/// Files starting like a trace are replayed, unless told otherwise. This one
+/// is not valid, so it must fail no matter if the replay engine is available.
+#[cfg(feature = "ttd")]
+#[test]
+fn ttd_trace_detection() {
+    let temp_dir = TempDir::new().unwrap();
+    let trace = temp_dir.child("test.bin");
+    trace.write_binary(b"TTDLog\0 not really").unwrap();
+
+    let rules = temp_dir.child("rules.yar");
+    rules
+        .write_str(r#"rule raw { strings: $a = "TTDLog" condition: $a at 0 }"#)
+        .unwrap();
+
+    Command::new(cargo_bin!("yr"))
+        .arg("scan")
+        .arg(rules.path())
+        .arg(trace.path())
+        .assert()
+        .stdout("")
+        .stderr(predicate::str::contains("TTD"));
+
+    Command::new(cargo_bin!("yr"))
+        .arg("scan")
+        .arg("--no-ttd")
+        .arg(rules.path())
+        .arg(trace.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with("raw "));
+}
+
 #[test]
 fn negate() {
     Command::new(cargo_bin!("yr"))

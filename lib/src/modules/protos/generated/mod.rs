@@ -30,6 +30,7 @@ pub mod test_proto2;
 pub mod test_proto3;
 pub mod time;
 pub mod titan;
+pub mod ttd;
 pub mod urlheadless;
 pub mod vba;
 pub mod vtnet;
