@@ -77,6 +77,14 @@ fn main(_ctx: &mut ModuleContext, _data: &[u8]) -> Result<Ttd, ModuleError> {
     Ok(Ttd::new())
 }
 
+/// Most functions in `kernel32.dll` are also in `kernelbase.dll`, where their
+/// code is. Which one a program ends up calling depends on how it was built and
+/// on the version of Windows, and it's the same function.
+fn same_library(a: &str, b: &str) -> bool {
+    let is_kernel = |name| matches!(name, "kernel32.dll" | "kernelbase.dll");
+    a == b || (is_kernel(a) && is_kernel(b))
+}
+
 fn total<'a>(counts: impl Iterator<Item = &'a (String, u64)>) -> i64 {
     counts
         .map(|(_, count)| *count)
@@ -110,6 +118,9 @@ fn syscalls_regexp(ctx: &ScanContext, regexp: RegExpId) -> Option<i64> {
 
 /// Returns how many times the program made the system call `name` with `value`
 /// as its argument number `arg`. The first argument is number 1.
+///
+/// If no call is known to have that value, but the argument was not recorded
+/// in some of them, the result is undefined.
 #[module_export(name = "syscalls")]
 fn syscalls_arg(
     ctx: &ScanContext,
@@ -132,13 +143,15 @@ fn syscalls_arg(
         return Some(0);
     };
 
-    Some(
-        calls
-            .iter()
-            .filter_map(|args| args.get(index).copied().flatten())
-            .filter(|arg| arg & mask == value & mask)
-            .count() as i64,
-    )
+    let mut count = 0;
+    let mut unknown = false;
+    for args in calls {
+        match args.get(index).copied().flatten() {
+            Some(arg) => count += (arg & mask == value & mask) as i64,
+            None => unknown = true,
+        }
+    }
+    (count > 0 || !unknown).then_some(count)
 }
 
 /// Returns how many times the program's own code called `function`, in any
@@ -165,7 +178,8 @@ fn calls_regexp(ctx: &ScanContext, regexp: RegExpId) -> Option<i64> {
 }
 
 /// Returns how many times the program's own code called `function` in the
-/// library `module`. The case of `module` doesn't matter.
+/// library `module`. The case of `module` doesn't matter, and neither does
+/// whether it's `kernel32.dll` or `kernelbase.dll`.
 #[module_export(name = "calls")]
 fn calls_module(
     ctx: &ScanContext,
@@ -176,7 +190,7 @@ fn calls_module(
     let module = module.to_str(ctx).ok()?.to_lowercase();
     let function = function.to_str(ctx).ok()?;
     Some(trace.calls.get(function).map_or(0, |counts| {
-        total(counts.iter().filter(|(name, _)| *name == module))
+        total(counts.iter().filter(|(name, _)| same_library(name, &module)))
     }))
 }
 

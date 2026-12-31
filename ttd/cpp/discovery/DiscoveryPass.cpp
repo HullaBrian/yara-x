@@ -42,6 +42,8 @@ namespace yrxttd::discovery {
         constexpr uint32_t MemReserve = 0x2000;
         constexpr uint32_t MemRelease = 0x8000;
         constexpr uint32_t MemLargePages = 0x20000000;
+        // Past these bits there are only flags that tell the kernel how to apply a protection
+        constexpr uint32_t ProtectionBits = 0xFFF;
 
         enum class Operation { Allocate, Map, Protect, Free, Unmap, Write };
 
@@ -452,7 +454,7 @@ namespace yrxttd::discovery {
                     case Operation::Protect:  ++activity.protections; activity.executable += executable; break;
                     case Operation::Write:    ++activity.writes;      activity.bytesWritten += event.size; break;
                     case Operation::Free:
-                    case Operation::Unmap:    ++activity.releases; break;
+                    case Operation::Unmap:    break;
                 }
             }
 
@@ -938,6 +940,7 @@ namespace yrxttd::discovery {
         }
 
         std::vector<AddressEvent> addressEvents;
+        std::vector<ProtectionChange> protections;
         size_t failedCalls = 0;
         size_t foreign = 0;
         size_t unresolved = 0;
@@ -972,6 +975,7 @@ namespace yrxttd::discovery {
             }
             if (operation == Operation::Protect) {
                 addressEvents.push_back({ AddressEvent::Kind::Protect, event.position, base, size, event.protection });
+                protections.push_back({ event.position, base, size, event.protection & ProtectionBits });
                 continue;
             }
             if (operation == Operation::Map && overlapsModule(session.engine(), base, size)) {
@@ -981,9 +985,18 @@ namespace yrxttd::discovery {
 
             Position const at = event.returnedAt.IsValid() ? event.returnedAt : event.position;
             addressEvents.push_back({ AddressEvent::Kind::Allocate, at, base, size, event.protection });
+            // Reserved pages can't be used, so what they were reserved with says nothing yet. Views
+            // are always committed, as far as this can tell.
+            if (operation == Operation::Map || (event.allocationType & MemCommit) != 0) {
+                protections.push_back({ at, base, size, event.protection & ProtectionBits });
+            }
         }
 
         discovery.regions = buildRegions(std::move(addressEvents));
+        std::stable_sort(protections.begin(), protections.end(), [](ProtectionChange const& left, ProtectionChange const& right) {
+            return left.at < right.at;
+        });
+        discovery.protections = std::move(protections);
         discovery.otherProcesses = summarizeOtherProcesses(events);
 
         std::erase_if(discovery.regions, [&](Region const& region) {

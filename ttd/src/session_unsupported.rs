@@ -1,8 +1,10 @@
 /*! Stands in for the replay engine in platforms that lack it. */
 use std::path::Path;
+use std::sync::Arc;
 
 #[cfg(feature = "module")]
 use crate::facts::Facts;
+use crate::protection::Change;
 use crate::writes::{Write, Writes};
 use crate::{Error, LogFn, Position};
 
@@ -10,6 +12,9 @@ pub(crate) struct Region {
     pub base: u64,
     pub size: u64,
     pub protection: u32,
+    /// Changes of protection in the region or somewhere else, by position.
+    /// Those of an image can start after it was loaded.
+    pub protections: Arc<[Change]>,
     pub is_image: bool,
     pub allocated_at: Position,
     pub freed_at: Option<Position>,

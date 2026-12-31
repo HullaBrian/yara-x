@@ -67,6 +67,9 @@ Returns how many times the program made the system call `name` with `value` as
 its argument number `arg`. The first argument is number 1, up to 12 are
 available. Calls that failed are included.
 
+The result is undefined if none of the calls is known to have that value, but the
+argument was not recorded in some of them.
+
 Example: `ttd.syscalls("NtAllocateVirtualMemory", 6, 0x40) > 0`
 
 Arguments are compared as they were passed. Pointers are not followed, which
@@ -87,8 +90,14 @@ Example: `ttd.calls("VirtualAlloc") > 0`
 ### calls(module, function)
 
 Like the previous one, but only for the function exported by `module`. The case
-of `module` doesn't matter. This is the module where the function's code is,
-which for many functions in `kernel32.dll` is `kernelbase.dll`.
+of `module` doesn't matter.
+
+`kernel32.dll` and `kernelbase.dll` are considered the same module, because most
+functions are in both, and which one a program calls depends on how it was built.
+
+Some functions are just another name for a function in other module, and calls are
+counted only for the latter. For example, calls to `HeapAlloc` are calls to
+`RtlAllocateHeap` in `ntdll.dll`.
 
 Example: `ttd.calls("ws2_32.dll", "connect") > 0`
 
@@ -116,16 +125,31 @@ hexadecimal.
 
 ### Region
 
-| Field        | Type                  | Description                                                       |
-|--------------|-----------------------|-------------------------------------------------------------------|
-| base         | integer               | Address where the region starts                                   |
-| size         | integer               | Size of the region in bytes, the same as `filesize`               |
-| protection   | integer               | Every `PAGE_*` protection the region had, combined                |
-| executable   | bool                  | True if the region was executable at any time                     |
-| is_image     | bool                  | True if the region is the recorded program's own image            |
-| writes       | integer               | Number of writes to the region during the whole recording         |
-| allocated_at | [Position](#position) | When the region was allocated or mapped                           |
-| freed_at     | [Position](#position) | When the region was freed. Undefined if it never was              |
+| Field           | Type                  | Description                                                      |
+|-----------------|-----------------------|------------------------------------------------------------------|
+| base            | integer               | Address where the region starts                                  |
+| protection      | integer               | `PAGE_*` protections while it had the scanned contents, combined |
+| executable      | bool                  | True if it was executable while it had the scanned contents      |
+| all_protections | integer               | Every `PAGE_*` protection the region had at any time, combined   |
+| ever_executable | bool                  | True if the region was executable at any time                    |
+| is_image        | bool                  | True if the region is the recorded program's own image           |
+| writes          | integer               | Number of writes to the region during the whole recording        |
+| allocated_at    | [Position](#position) | When the region was allocated or mapped                          |
+| freed_at        | [Position](#position) | When the region was freed. Undefined if it never was             |
+
+The size of the region is `filesize`.
+
+`protection` and `executable` look at the time between the last write before the
+scan and the next one. Programs often write code to memory that is not executable
+yet, and make it executable afterwards. In that case `executable` is true, and
+`protection` has both `PAGE_READWRITE` (0x04) and `PAGE_EXECUTE_READ` (0x20),
+while for memory that is writable and executable at the same time it has
+`PAGE_EXECUTE_READWRITE` (0x40). Contents that were replaced before the memory
+was made executable don't have `executable`.
+
+Pages of the same region can have different protections, `protection` includes
+those of all of them, and `executable` is true if any is executable. Both are
+undefined if the trace doesn't tell.
 
 ### Module
 
@@ -147,6 +171,5 @@ hexadecimal.
 | mappings      | integer               | Number of sections mapped into the other process                                      |
 | protections   | integer               | Number of protection changes in the other process                                     |
 | writes        | integer               | Number of writes to the other process                                                 |
-| releases      | integer               | Number of times memory of the other process was freed or unmapped                     |
 | executable    | integer               | How many allocations, mappings and protection changes asked for executable memory     |
 | bytes_written | integer               | Number of bytes the program asked to write to the other process                       |

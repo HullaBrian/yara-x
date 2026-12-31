@@ -54,9 +54,13 @@ pub struct Dump {
 impl RegionReport {
     /// True if the region was executable at any time.
     pub fn is_executable(&self) -> bool {
-        // All the PAGE_EXECUTE_* constants are in this nibble.
-        self.protection & 0xF0 != 0
+        is_executable(self.protection)
     }
+}
+
+pub(crate) fn is_executable(protection: u32) -> bool {
+    // All the PAGE_EXECUTE_* constants are in this nibble.
+    protection & 0xF0 != 0
 }
 
 /// A rule that matched in some region.

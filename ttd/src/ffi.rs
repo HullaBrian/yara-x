@@ -37,6 +37,15 @@ pub struct Region {
 }
 
 #[repr(C)]
+pub struct Protection {
+    pub at: Position,
+    pub base: u64,
+    pub size: u64,
+    pub protection: u32,
+    pub reserved: u32,
+}
+
+#[repr(C)]
 pub struct Module {
     pub path: *const u8,
     pub path_length: usize,
@@ -54,7 +63,6 @@ pub struct Process {
     pub mappings: u32,
     pub protections: u32,
     pub writes: u32,
-    pub releases: u32,
     pub executable: u32,
 }
 
@@ -110,6 +118,10 @@ unsafe extern "C" {
         session: *const Session,
         count: *mut usize,
     ) -> *const Region;
+    pub fn yrx_ttd_protections(
+        session: *const Session,
+        count: *mut usize,
+    ) -> *const Protection;
     pub fn yrx_ttd_modules(
         session: *const Session,
         count: *mut usize,

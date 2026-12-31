@@ -19,6 +19,7 @@ fn trace(is_32bit: bool) -> Arc<Trace> {
     trace.add_calls("KERNEL32.DLL", "VirtualAlloc", 3);
     trace.add_calls("KERNELBASE.dll", "VirtualAlloc", 2);
     trace.add_calls("KERNELBASE.dll", "VirtualFree", 1);
+    trace.add_calls("WS2_32.dll", "connect", 1);
     Arc::new(trace)
 }
 
@@ -55,12 +56,19 @@ fn functions() {
         // The program's own process is -1, whatever its bitness.
         r#"ttd.syscalls("NtAllocateVirtualMemory", 1, -1) == 1"#,
         r#"ttd.syscalls("NtAllocateVirtualMemory", 1, 0x1c) == 1"#,
-        // An argument that was not recorded matches nothing.
-        r#"ttd.syscalls("NtAllocateVirtualMemory", 2, 0) == 0"#,
-        r#"ttd.syscalls("NtAllocateVirtualMemory", 99, 0) == 0"#,
+        r#"ttd.syscalls("NtAllocateVirtualMemory", 1, 5) == 0"#,
+        // One of the calls doesn't have this argument, whether it matches is
+        // not known unless another one does.
+        r#"ttd.syscalls("NtAllocateVirtualMemory", 2, 2) == 1"#,
+        r#"not defined ttd.syscalls("NtAllocateVirtualMemory", 2, 0)"#,
+        r#"not defined ttd.syscalls("NtAllocateVirtualMemory", 99, 0)"#,
         r#"ttd.syscalls("NtClose", 1, 0) == 0"#,
         r#"ttd.calls("VirtualAlloc") == 5"#,
-        r#"ttd.calls("Kernel32.dll", "VirtualAlloc") == 3"#,
+        r#"ttd.calls("Kernel32.dll", "VirtualAlloc") == 5"#,
+        r#"ttd.calls("kernelbase.dll", "VirtualAlloc") == 5"#,
+        r#"ttd.calls("kernel32.dll", "VirtualFree") == 1"#,
+        r#"ttd.calls("ws2_32.dll", "connect") == 1"#,
+        r#"ttd.calls("kernel32.dll", "connect") == 0"#,
         r#"ttd.calls("user32.dll", "VirtualAlloc") == 0"#,
         r#"ttd.calls(/^Virtual/) == 6"#,
         r#"ttd.calls("CreateFileW") == 0"#,

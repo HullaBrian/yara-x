@@ -47,6 +47,7 @@ pub use scan::TraceScanner;
 pub use schedule::Schedule;
 
 mod facts;
+mod protection;
 mod report;
 mod scan;
 mod schedule;
