@@ -53,6 +53,23 @@ fn ttd_trace_detection() {
         .stdout(predicate::str::starts_with("raw "));
 }
 
+/// With `--negate` there is no matching region to write.
+#[cfg(feature = "ttd")]
+#[test]
+fn ttd_dump_conflicts_with_negate() {
+    for dump in ["--dump", "--dump-dir=foo"] {
+        Command::new(cargo_bin!("yr"))
+            .arg("scan")
+            .arg("--negate")
+            .arg(dump)
+            .arg("src/tests/testdata/true.yar")
+            .arg("src/tests/testdata/dummy.file")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("cannot be used with"));
+    }
+}
+
 #[test]
 fn negate() {
     Command::new(cargo_bin!("yr"))

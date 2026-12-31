@@ -42,7 +42,7 @@ use std::path::Path;
 
 use thiserror::Error;
 
-pub use report::{Match, RegionReport, Report, RuleMatch};
+pub use report::{Dump, Match, RegionReport, Report, RuleMatch};
 pub use scan::TraceScanner;
 pub use schedule::Schedule;
 

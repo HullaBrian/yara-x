@@ -410,7 +410,7 @@ Abort scanning after the given number of seconds. The timeout applies to the
 entire scan operation (not per file). When the timeout is exceeded, scanning is
 aborted and `yr` exits with code `124`.
 
-### --no-ttd, --ttd-mode, --ttd-rebuild-index, --ttd-runtime
+### --dump, --dump-dir, --no-ttd, --ttd-mode, --ttd-rebuild-index, --ttd-runtime
 
 See [Scanning TTD traces](#scanning-ttd-traces).
 
@@ -462,6 +462,13 @@ What to keep in mind:
 
 These options control how traces are scanned:
 
+* `--dump`: writes to a file the contents of each region where some rule matched,
+  as they were the first time that happened. If `--tag` is used, only rules with
+  that tag count. Files are named `<TRACE>_<REGION>_<SEQUENCE>_<STEPS>.bin`. The
+  program's own image is written as it was in memory, not as an executable file.
+  Your antivirus may react to these files if they contain malware.
+* `--dump-dir <DIR>`: the directory for those files, which is created if it
+  doesn't exist. The default is the current directory. Implies `--dump`.
 * `--no-ttd`: scans the trace file itself, as any other file.
 * `--ttd-mode <MODE>`: a number from 0 (fastest) to 3 (scans every state worth
   scanning). The default value is 1.

@@ -306,3 +306,10 @@ pub const TTD_RUNTIME_LONG_HELP: &str = r#"Directory containing TTDReplay.dll
 TTDReplay.dll and TTDReplayCPU.dll are required for scanning TTD traces. They
 are part of WinDbg, copy them from there to the directory where this program is,
 or use this option for indicating where they are."#;
+
+#[cfg(feature = "ttd")]
+pub const TTD_DUMP_LONG_HELP: &str = r#"Write the matching memory regions of TTD traces to files
+
+For each region where some rule matched, writes its contents as they were the
+first time that happened. Files are named <TRACE>_<REGION>_<POSITION>.bin, and
+are written to the current directory unless --dump-dir is used."#;

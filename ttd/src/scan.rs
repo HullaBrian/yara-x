@@ -8,10 +8,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use yara_x::errors::ScanError;
-use yara_x::{Rules, ScanOptions, Scanner};
+use yara_x::{Rule, Rules, ScanOptions, Scanner};
 
 use crate::facts::Facts;
-use crate::report::{Aggregator, RegionReport, Report};
+use crate::report::{Aggregator, Dump, RegionReport, Report};
 use crate::schedule::{self, Schedule};
 use crate::session::{Log, Region, Session};
 use crate::writes::Writes;
@@ -36,6 +36,12 @@ const MAX_QUEUED_STATES: usize = 1024;
 type SetupFn<'r> =
     Box<dyn Fn(&mut Scanner<'r>) -> Result<(), Error> + Send + Sync + 'r>;
 
+/// Where to write the matching states, and which rules make them worth it.
+struct DumpOptions<'r> {
+    directory: PathBuf,
+    filter: Box<dyn Fn(&Rule) -> bool + Send + Sync + 'r>,
+}
+
 /// Scans traces.
 pub struct TraceScanner<'r> {
     rules: &'r Rules,
@@ -44,6 +50,7 @@ pub struct TraceScanner<'r> {
     rebuild_index: bool,
     timeout: Option<Duration>,
     match_size: Option<usize>,
+    dump: Option<DumpOptions<'r>>,
     log: LogFn,
     setup: SetupFn<'r>,
 }
@@ -58,6 +65,7 @@ impl<'r> TraceScanner<'r> {
             rebuild_index: false,
             timeout: None,
             match_size: None,
+            dump: None,
             log: Arc::new(|_, _| {}),
             setup: Box::new(|_| Ok(())),
         }
@@ -100,6 +108,25 @@ impl<'r> TraceScanner<'r> {
     /// matching data each.
     pub fn capture_matches(&mut self, size: usize) -> &mut Self {
         self.match_size = Some(size);
+        self
+    }
+
+    /// Writes to `directory` the contents of every region where some rule
+    /// accepted by `filter` matched, as they were the first time that happened.
+    ///
+    /// The directory is created if it doesn't exist, and existing files are
+    /// replaced. Files are named after the trace, the address of the region
+    /// and the position. If writing a file fails the scan continues, and the
+    /// problem is reported to the function set with [`TraceScanner::on_log`].
+    pub fn dump<P: Into<PathBuf>>(
+        &mut self,
+        directory: P,
+        filter: impl Fn(&Rule) -> bool + Send + Sync + 'r,
+    ) -> &mut Self {
+        self.dump = Some(DumpOptions {
+            directory: directory.into(),
+            filter: Box::new(filter),
+        });
         self
     }
 
@@ -151,6 +178,12 @@ impl<'r> TraceScanner<'r> {
 
         let pool = Pool {
             scanner: self,
+            trace_name: path
+                .as_ref()
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
             deadline,
             facts,
             queues: Mutex::default(),
@@ -242,7 +275,15 @@ struct Job {
 struct JobState {
     report: RegionReport,
     matches: Aggregator,
+    /// First state that must be dumped, among those already scanned.
+    snapshot: Option<Snapshot>,
     error: Option<Error>,
+}
+
+struct Snapshot {
+    index: u64,
+    position: Position,
+    data: Vec<u8>,
 }
 
 struct Build {
@@ -268,6 +309,7 @@ struct Queues {
 
 struct Pool<'a, 'r> {
     scanner: &'a TraceScanner<'r>,
+    trace_name: String,
     deadline: Option<Instant>,
     /// Present only if rules use the `ttd` module.
     facts: Option<Facts>,
@@ -378,8 +420,43 @@ impl Pool<'_, '_> {
     fn release(&self, job: Arc<Job>, bytes: usize) {
         let mut queues = self.lock();
         queues.bytes -= bytes;
-        drop(job);
         self.changed.notify_all();
+        // The other reference is the one in `scan_regions`. As references are
+        // dropped with the queues locked, only one thread gets here last.
+        if Arc::strong_count(&job) == 2 {
+            drop(queues);
+            self.write_dump(&job);
+            queues = self.lock();
+        }
+        drop(job);
+        drop(queues);
+        self.changed.notify_all();
+    }
+
+    /// Writes the job's snapshot, if there's any.
+    fn write_dump(&self, job: &Job) {
+        let mut state = lock(&job.state);
+        let Some(snapshot) = state.snapshot.take() else { return };
+        let Some(options) = &self.scanner.dump else { return };
+        if state.error.is_some() {
+            return;
+        }
+
+        let position = snapshot.position;
+        let path = options.directory.join(format!(
+            "{}_{:x}_{:x}_{:x}.bin",
+            self.trace_name, job.base, position.sequence, position.steps
+        ));
+
+        match std::fs::create_dir_all(&options.directory)
+            .and_then(|_| std::fs::write(&path, &snapshot.data))
+        {
+            Ok(()) => state.report.dump = Some(Dump { path, position }),
+            Err(err) => (self.scanner.log)(
+                LogLevel::Error,
+                &format!("can't write {}: {err}", path.display()),
+            ),
+        }
     }
 
     fn fail(&self, job: &Job, err: Error) {
@@ -534,13 +611,31 @@ impl Pool<'_, '_> {
 
         match scanner.scan_with_options(data, options) {
             Ok(results) => {
-                if results.matching_rules().len() > 0 {
-                    lock(&job.state).matches.add(
-                        &results,
+                if results.matching_rules().len() == 0 {
+                    return Ok(());
+                }
+
+                let dump = self.scanner.dump.as_ref().is_some_and(|dump| {
+                    results.matching_rules().any(|rule| (dump.filter)(&rule))
+                });
+
+                let mut state = lock(&job.state);
+                state.matches.add(
+                    &results,
+                    index,
+                    position,
+                    self.scanner.match_size,
+                );
+
+                // States can be scanned out of order.
+                if dump
+                    && state.snapshot.as_ref().is_none_or(|s| index < s.index)
+                {
+                    state.snapshot = Some(Snapshot {
                         index,
                         position,
-                        self.scanner.match_size,
-                    );
+                        data: data.to_vec(),
+                    });
                 }
                 Ok(())
             }
@@ -558,5 +653,83 @@ impl Drop for StopOnPanic<'_, '_, '_> {
         if thread::panicking() {
             drop(StopGuard(self.0));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Scans each state in the given order, and returns the resulting dump
+    /// with the file's contents.
+    fn dump(
+        states: &[(u64, &[u8])],
+        directory: &Path,
+    ) -> Option<(u64, Vec<u8>)> {
+        let rules = yara_x::compile(
+            r#"
+            rule wanted { strings: $a = "foo" condition: $a }
+            rule other { strings: $a = "bar" condition: $a }"#,
+        )
+        .unwrap();
+
+        let mut scanner = TraceScanner::new(&rules);
+        scanner.dump(directory, |rule| rule.identifier() == "wanted");
+
+        let pool = Pool {
+            scanner: &scanner,
+            trace_name: "test".to_owned(),
+            deadline: None,
+            facts: None,
+            queues: Mutex::default(),
+            changed: Condvar::new(),
+            stop: AtomicBool::new(false),
+        };
+        let job = Job {
+            base: 0x1000,
+            size: 3,
+            executable: false,
+            allocated_at: Position::default(),
+            facts: Mutex::new(None),
+            state: Mutex::default(),
+        };
+
+        let mut yara_scanner = None;
+        for (index, data) in states {
+            let position = Position { sequence: 0x10 + index, steps: 0xa };
+            pool.scan(&mut yara_scanner, &job, data, *index, position);
+        }
+        pool.write_dump(&job);
+
+        let state = lock(&job.state);
+        assert!(state.error.is_none());
+        state.report.dump.as_ref().map(|dump| {
+            let name = format!("test_1000_{:x}_a.bin", dump.position.sequence);
+            assert_eq!(dump.path, directory.join(name));
+            (dump.position.sequence, std::fs::read(&dump.path).unwrap())
+        })
+    }
+
+    #[test]
+    fn dumps_first_matching_state() {
+        let directory = std::env::temp_dir()
+            .join(format!("yara-x-ttd-test-{}", std::process::id()));
+
+        // Nothing is written, not even the directory, if no rule accepted by
+        // the filter matches.
+        assert_eq!(dump(&[(0, b"bar"), (1, b"baz")], &directory), None);
+        assert!(!directory.exists());
+
+        // The first state is chosen no matter in which order they are scanned.
+        let expected = Some((0x11, b"foo1".to_vec()));
+        for states in [
+            [(0, b"bar_"), (1, b"foo1"), (2, b"foo2")],
+            [(2, b"foo2"), (1, b"foo1"), (0, b"bar_")],
+        ] {
+            let states = states.map(|(i, data)| (i, data.as_slice()));
+            assert_eq!(dump(&states, &directory), expected);
+        }
+
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 }

@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::path::PathBuf;
 
 use yara_x::{Rule, ScanResults};
 
@@ -35,6 +36,19 @@ pub struct RegionReport {
     pub scans: u64,
     /// The rules that matched in some state, in the order they first did.
     pub rules: Vec<RuleMatch>,
+    /// The state that was written to a file, if requested with
+    /// [`crate::TraceScanner::dump`].
+    pub dump: Option<Dump>,
+}
+
+/// A file with the contents that a region had at some moment.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct Dump {
+    /// Path to the file.
+    pub path: PathBuf,
+    /// When the region had those contents.
+    pub position: Position,
 }
 
 impl RegionReport {

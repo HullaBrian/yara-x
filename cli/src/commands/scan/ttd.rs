@@ -22,6 +22,15 @@ use crate::walk::Message;
 
 pub(super) fn args() -> Vec<Arg> {
     vec![
+        arg!(--"dump")
+            .help("Write the matching memory regions of TTD traces to files")
+            .long_help(help::TTD_DUMP_LONG_HELP)
+            .conflicts_with("negate")
+            .action(ArgAction::SetTrue),
+        arg!(--"dump-dir" <DIR>)
+            .help("Directory for the files written by --dump, implies --dump")
+            .conflicts_with("negate")
+            .value_parser(value_parser!(PathBuf)),
         arg!(--"no-ttd")
             .help("Scan TTD traces as if they were any other file")
             .action(ArgAction::SetTrue),
@@ -61,6 +70,10 @@ pub(super) struct TraceJson {
     allocated_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     freed_at: Option<String>,
+    /// File with the contents of the region. They are those at the position
+    /// where the first of the region's rules matched, maybe not this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dump: Option<String>,
     /// Number of snapshots of the region in which the rule matched.
     scans: u64,
 }
@@ -75,6 +88,10 @@ impl From<(&RegionReport, &RuleMatch)> for TraceJson {
             position: hit.first_seen.to_string(),
             allocated_at: region.allocated_at.to_string(),
             freed_at: region.freed_at.map(|p| p.to_string()),
+            dump: region
+                .dump
+                .as_ref()
+                .map(|dump| dump.path.to_string_lossy().into_owned()),
             scans: hit.scans,
         }
     }
@@ -96,6 +113,7 @@ pub(super) struct TraceScanner<'r> {
     only_tag: Option<String>,
     console_logs: bool,
     module_data: bool,
+    dump: Option<PathBuf>,
     /// Scanning a trace takes all the CPUs and a good amount of memory, so
     /// they are scanned one at a time.
     turn: Mutex<()>,
@@ -128,6 +146,10 @@ impl<'r> TraceScanner<'r> {
             only_tag: args.get_one::<String>("tag").cloned(),
             console_logs: !args.get_flag("disable-console-logs"),
             module_data: args.contains_id("module-data"),
+            dump: args
+                .get_one::<PathBuf>("dump-dir")
+                .cloned()
+                .or_else(|| args.get_flag("dump").then(|| PathBuf::from("."))),
             turn: Mutex::new(()),
         }
     }
@@ -170,6 +192,19 @@ impl<'r> TraceScanner<'r> {
 
         state.num_scanned_files.fetch_add(1, Ordering::Relaxed);
 
+        for region in &report.regions {
+            if let Some(dump) = &region.dump {
+                // Not in the standard output, which contains only matches.
+                output.send(Message::Error(format!(
+                    "{}: region {:#x} @ {} written to {}",
+                    path.display(),
+                    region.base,
+                    dump.position,
+                    dump.path.display()
+                )))?;
+            }
+        }
+
         let matches = self.select_matches(&report);
 
         if output_handler.on_trace_scanned(path, &matches, output) {
@@ -202,6 +237,10 @@ impl<'r> TraceScanner<'r> {
 
         if let Some(size) = self.print_strings {
             scanner.capture_matches(size);
+        }
+
+        if let Some(directory) = &self.dump {
+            scanner.dump(directory, |rule| self.is_wanted(rule));
         }
 
         let warn = {
@@ -249,17 +288,18 @@ impl<'r> TraceScanner<'r> {
         scanner.scan(path)
     }
 
+    /// False if `--tag` excludes the rule.
+    fn is_wanted(&self, rule: &Rule) -> bool {
+        self.only_tag.as_ref().is_none_or(|only_tag| {
+            rule.tags().any(|tag| tag.identifier() == only_tag)
+        })
+    }
+
     /// Returns what must be shown to the user.
     fn select_matches<'a>(
         &'a self,
         report: &'a yara_x_ttd::Report,
     ) -> Vec<TraceMatch<'a>> {
-        let wanted = |rule: &Rule| {
-            self.only_tag.as_ref().is_none_or(|only_tag| {
-                rule.tags().any(|tag| tag.identifier() == only_tag)
-            })
-        };
-
         let hits = report
             .regions
             .iter()
@@ -277,7 +317,7 @@ impl<'r> TraceScanner<'r> {
                 .filter(|rule| {
                     !matching.contains(&(rule.namespace(), rule.identifier()))
                 })
-                .filter(wanted)
+                .filter(|rule| self.is_wanted(rule))
                 .map(|rule| TraceMatch { rule, found: None })
                 .collect();
         }
@@ -285,7 +325,7 @@ impl<'r> TraceScanner<'r> {
         let mut rules: HashMap<_, _> = self
             .rules
             .iter()
-            .filter(wanted)
+            .filter(|rule| self.is_wanted(rule))
             .map(|rule| ((rule.namespace(), rule.identifier()), rule))
             .collect();
 
