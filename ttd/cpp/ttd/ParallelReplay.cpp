@@ -8,7 +8,7 @@
 namespace yrxttd::ttd {
     namespace {
         constexpr std::chrono::milliseconds CancelPollInterval{ 50 };
-        // Measured in ida-ttd: more cursors than this gain little, and each holds its own cache
+        // More cursors than this gain little, and each one holds its own cache
         constexpr size_t MaxWorkers = 16;
     }
 
