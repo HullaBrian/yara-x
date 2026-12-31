@@ -1,6 +1,8 @@
-/*! Scans Microsoft Time Travel Debugging (TTD) traces with YARA-X.
+/*! Scans Time Travel Debugging (TTD) traces with YARA-X.
 
-A TTD trace (a `.run` file) records everything a Windows program executed. Its
+A TTD trace records everything a Windows program executed. Those created by
+Microsoft's tools (`.run` files) and by the [Sogen] emulator (`.sogttd` files)
+are supported. Their
 memory is not in there in a form that can be scanned, but the writes to it can
 be replayed. This crate finds the memory the program allocated or mapped, plus
 the program's own image, rebuilds how their contents evolved, and scans the
@@ -11,9 +13,12 @@ Every state is scanned on its own: offsets are relative to the start of the
 region, and `filesize` is the size of the region. The `ttd` module tells rules
 which region and moment they are looking at, it requires the `module` feature.
 
-Replaying needs `TTDReplay.dll` and `TTDReplayCPU.dll`, which are part of
-WinDbg, and works only in 64-bits Windows. In other platforms
-[`TraceScanner::scan`] returns [`Error::Unsupported`].
+Microsoft's traces need `TTDReplay.dll` and `TTDReplayCPU.dll`, which are part
+of WinDbg, and can be scanned only in 64-bits Windows. In other platforms
+[`TraceScanner::scan`] returns [`Error::Unsupported`]. Sogen's traces don't need
+anything else, and can be scanned everywhere.
+
+[Sogen]: https://github.com/momo5502/sogen
 
 # Example
 
@@ -51,6 +56,8 @@ mod report;
 mod scan;
 mod schedule;
 mod shadow;
+mod sogen;
+mod source;
 mod writes;
 
 #[cfg(ttd_replay)]
@@ -64,7 +71,8 @@ mod session;
 /// A position in a trace.
 ///
 /// It is displayed as `sequence:steps`, both in hex, which is what the `!tt`
-/// command in WinDbg expects.
+/// command in WinDbg expects. In Sogen's traces `sequence` is the number of
+/// instructions executed, and `steps` is zero.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash,
 )]
@@ -86,8 +94,8 @@ impl Display for Position {
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum Error {
-    /// Replaying traces is not possible in this platform.
-    #[error("TTD traces can be scanned only in 64-bits Windows")]
+    /// Replaying Microsoft's traces is not possible in this platform.
+    #[error("Microsoft TTD traces can be scanned only in 64-bits Windows")]
     Unsupported,
     /// The trace could not be opened or replayed.
     #[error("{0}")]
@@ -120,14 +128,36 @@ pub enum LogLevel {
 
 type LogFn = std::sync::Arc<dyn Fn(LogLevel, &str) + Send + Sync>;
 
-/// Returns true if the file at `path` is a TTD trace, judging by its header.
-pub fn is_trace<P: AsRef<Path>>(path: P) -> io::Result<bool> {
-    let mut magic = [0_u8; 7];
+/// The program that created a trace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum TraceKind {
+    /// Microsoft's Time Travel Debugging.
+    Microsoft,
+    /// The Sogen emulator.
+    Sogen,
+}
+
+/// Returns which kind of trace the file at `path` is, judging by its header,
+/// or `None` if it's not a trace.
+pub fn trace_kind<P: AsRef<Path>>(path: P) -> io::Result<Option<TraceKind>> {
+    let mut magic = [0_u8; 8];
     match File::open(path)?.read_exact(&mut magic) {
-        Ok(()) => Ok(&magic == b"TTDLog\0"),
-        Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
+        Ok(()) if magic.starts_with(b"TTDLog\0") => {
+            Ok(Some(TraceKind::Microsoft))
+        }
+        Ok(()) if magic.starts_with(sogen::format::MAGIC) => {
+            Ok(Some(TraceKind::Sogen))
+        }
+        Ok(()) => Ok(None),
+        Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Ok(None),
         Err(err) => Err(err),
     }
+}
+
+/// Returns true if the file at `path` is a TTD trace, judging by its header.
+pub fn is_trace<P: AsRef<Path>>(path: P) -> io::Result<bool> {
+    Ok(trace_kind(path)?.is_some())
 }
 
 #[cfg(all(test, ttd_replay, feature = "cpp-tests"))]

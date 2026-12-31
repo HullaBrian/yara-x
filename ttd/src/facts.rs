@@ -21,7 +21,6 @@ mod imp {
     }
 
     impl Facts {
-        #[cfg_attr(not(ttd_replay), allow(dead_code))]
         pub fn new(output: Ttd, trace: Trace) -> Self {
             Self { output, trace: Arc::new(trace) }
         }

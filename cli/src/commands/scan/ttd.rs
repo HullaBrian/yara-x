@@ -65,7 +65,8 @@ pub(super) struct TraceJson {
     size: u64,
     executable: bool,
     image: bool,
-    /// As expected by the `!tt` command in WinDbg.
+    /// As expected by the `!tt` command in WinDbg. In Sogen's traces the first
+    /// half is the number of instructions executed, in hex.
     position: String,
     allocated_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]

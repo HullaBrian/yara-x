@@ -3,17 +3,9 @@ use std::path::Path;
 
 #[cfg(feature = "module")]
 use crate::facts::Facts;
+use crate::source::Region;
 use crate::writes::{Write, Writes};
-use crate::{Error, LogFn, Position};
-
-pub(crate) struct Region {
-    pub base: u64,
-    pub size: u64,
-    pub protection: u32,
-    pub is_image: bool,
-    pub allocated_at: Position,
-    pub freed_at: Option<Position>,
-}
+use crate::{Error, LogFn};
 
 /// None of these can exist, because [`Session::open`] always fails.
 pub(crate) enum Session {}

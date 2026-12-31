@@ -89,8 +89,8 @@ jobs:
             experimental: false
             use_cache: true
 
-          # Scanning TTD traces is supported only in this platform. The replay
-          # engine is not available here, tests don't need it.
+          # Scanning Microsoft's TTD traces is supported only in this platform.
+          # The replay engine is not available here, tests don't need it.
           - build: windows-msvc-ttd
             os: windows-latest
             rust: stable

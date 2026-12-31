@@ -1,7 +1,7 @@
 [package]
 name = "yara-x-ttd"
 description = """
-Scan Microsoft Time Travel Debugging traces with YARA-X.
+Scan Time Travel Debugging traces with YARA-X.
 """
 version.workspace = true
 authors.workspace = true
@@ -25,6 +25,7 @@ cpp-tests = []
 [dependencies]
 thiserror = { workspace = true }
 yara-x = { workspace = true }
+zstd = { version = "0.14", default-features = false }
 
 [build-dependencies]
 cc = "1.2"

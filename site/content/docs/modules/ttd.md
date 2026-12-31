@@ -92,6 +92,14 @@ which for many functions in `kernel32.dll` is `kernelbase.dll`.
 
 Example: `ttd.calls("ws2_32.dll", "connect") > 0`
 
+### Sogen traces
+
+Everything works in the same way with traces recorded with
+[Sogen]({{< ref "commands.md" >}}#sogen-traces), as long as they contain the
+required information. With traces recorded by older versions of Sogen, which
+don't store the arguments of system calls, `syscalls(name, arg, value)` returns
+0 and `other_processes` is empty. `yr` shows a warning when that happens.
+
 -------
 
 ## Module structure
@@ -107,7 +115,8 @@ Example: `ttd.calls("ws2_32.dll", "connect") > 0`
 ### Position
 
 A position in the trace. In WinDbg it is displayed as `sequence:steps`, both in
-hexadecimal.
+hexadecimal. In traces recorded with Sogen `sequence` is the number of
+instructions executed, and `steps` is always zero.
 
 | Field    | Type    | Description                 |
 |----------|---------|-----------------------------|

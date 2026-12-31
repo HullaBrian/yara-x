@@ -1,5 +1,3 @@
-// Sessions can't exist without a replay engine.
-#![cfg_attr(not(ttd_replay), allow(unreachable_code))]
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +11,7 @@ use yara_x::{Rule, Rules, ScanOptions, Scanner};
 use crate::facts::Facts;
 use crate::report::{Aggregator, Dump, RegionReport, Report};
 use crate::schedule::{self, Schedule};
-use crate::session::{Log, Region, Session};
+use crate::source::{Log, Region, Session};
 use crate::writes::Writes;
 use crate::{Error, LogFn, LogLevel, Position};
 
@@ -77,7 +75,8 @@ impl<'r> TraceScanner<'r> {
         self
     }
 
-    /// Sets the directory containing `TTDReplay.dll` and `TTDReplayCPU.dll`.
+    /// Sets the directory containing `TTDReplay.dll` and `TTDReplayCPU.dll`,
+    /// which only Microsoft's traces need.
     ///
     /// By default they are looked for in the directory of the current program.
     /// They are part of WinDbg, but Windows doesn't allow loading them from
@@ -89,7 +88,8 @@ impl<'r> TraceScanner<'r> {
     }
 
     /// If true, replaces the trace's index (an `.idx` file next to the trace)
-    /// when it can't be used. An index is always created if there is none.
+    /// when it can't be used. An index is always created if there is none. Has
+    /// no effect in Sogen's traces.
     pub fn rebuild_index(&mut self, yes: bool) -> &mut Self {
         self.rebuild_index = yes;
         self
@@ -219,7 +219,7 @@ impl<'r> TraceScanner<'r> {
 
         let submit = |index: usize, log: Log| -> Result<Arc<Job>, Error> {
             let region = &regions[index];
-            let initial = if region.is_image {
+            let initial = if region.has_contents {
                 Some(session.read_initial(index, region.size as usize)?)
             } else {
                 None
@@ -234,10 +234,9 @@ impl<'r> TraceScanner<'r> {
 
             let mut jobs = Vec::with_capacity(batch.len());
             for i in 0..batch.len() {
-                jobs.push(if writes.is_demoted(i) {
-                    None
-                } else {
-                    Some(submit(first + i, writes.take(i))?)
+                jobs.push(match writes.take(i) {
+                    Some(log) => Some(submit(first + i, log)?),
+                    None => None,
                 });
             }
 
@@ -249,7 +248,10 @@ impl<'r> TraceScanner<'r> {
                     // memory at a time.
                     None => {
                         let mut writes = session.collect(first + i, 1, 0)?;
-                        submit(first + i, writes.take(0))?
+                        let log = writes
+                            .take(0)
+                            .expect("nothing is left out without a budget");
+                        submit(first + i, log)?
                     }
                 };
                 report.regions.push(pool.wait(&job)?);

@@ -23,16 +23,33 @@ fn always_true() {
 
 /// Files starting like a trace are replayed, unless told otherwise. This one
 /// is not valid, so it must fail no matter if the replay engine is available.
+/// The same goes for traces recorded with Sogen.
 #[cfg(feature = "ttd")]
 #[test]
 fn ttd_trace_detection() {
+    for (magic, error) in [("TTDLog\0", "TTD"), ("SOGTTD10", "Sogen")] {
+        check_ttd_trace_detection(magic, error);
+    }
+}
+
+#[cfg(feature = "ttd")]
+fn check_ttd_trace_detection(magic: &str, error: &str) {
     let temp_dir = TempDir::new().unwrap();
     let trace = temp_dir.child("test.bin");
-    trace.write_binary(b"TTDLog\0 not really").unwrap();
+    trace.write_str(&format!("{magic} not really")).unwrap();
 
     let rules = temp_dir.child("rules.yar");
     rules
-        .write_str(r#"rule raw { strings: $a = "TTDLog" condition: $a at 0 }"#)
+        .write_str(
+            r#"
+            rule raw {
+              strings:
+                $a = "TTDLog"
+                $b = "SOGTTD"
+              condition:
+                $a at 0 or $b at 0
+            }"#,
+        )
         .unwrap();
 
     Command::new(cargo_bin!("yr"))
@@ -41,7 +58,7 @@ fn ttd_trace_detection() {
         .arg(trace.path())
         .assert()
         .stdout("")
-        .stderr(predicate::str::contains("TTD"));
+        .stderr(predicate::str::contains(error));
 
     Command::new(cargo_bin!("yr"))
         .arg("scan")

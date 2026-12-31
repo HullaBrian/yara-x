@@ -9,17 +9,9 @@ use std::ptr::null_mut;
 
 #[cfg(feature = "module")]
 use crate::facts::Facts;
+use crate::source::Region;
 use crate::writes::{Write, Writes};
-use crate::{Error, LogFn, LogLevel, Position, ffi};
-
-pub(crate) struct Region {
-    pub base: u64,
-    pub size: u64,
-    pub protection: u32,
-    pub is_image: bool,
-    pub allocated_at: Position,
-    pub freed_at: Option<Position>,
-}
+use crate::{Error, LogFn, LogLevel, ffi};
 
 /// What the callbacks need. The C++ code calls them from many threads.
 struct Context {
@@ -155,6 +147,7 @@ impl Session {
                 size: r.size,
                 protection: r.protection,
                 is_image: r.image != 0,
+                has_contents: r.image != 0,
                 allocated_at: r.allocated_at,
                 freed_at: (r.freed_at.sequence != u64::MAX)
                     .then_some(r.freed_at),

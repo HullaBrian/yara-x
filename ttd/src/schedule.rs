@@ -80,7 +80,8 @@ pub(crate) fn run(
             }
         }
 
-        last_position = write.position;
+        let previous_position =
+            std::mem::replace(&mut last_position, write.position);
 
         let Some(range) = shadow.clip(write.offset, write.bytes.len()) else {
             return true;
@@ -91,7 +92,10 @@ pub(crate) fn run(
             && dirty.overlaps(range.clone())
             && shadow.any_non_zero(range.clone())
         {
-            scan(shadow.data(), write.position);
+            scan(
+                shadow.data(),
+                writes.before(write.position, previous_position),
+            );
             dirty.clear();
             writes_since_scan = 0;
         }

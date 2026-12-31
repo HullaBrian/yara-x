@@ -416,17 +416,23 @@ See [Scanning TTD traces](#scanning-ttd-traces).
 
 ### Scanning TTD traces
 
-`yr` can scan the memory recorded in a Microsoft
+`yr` can scan the memory recorded in a
 [Time Travel Debugging](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/time-travel-debugging-overview)
-trace (a `.run` file). This is not available by default, `yr` must be built in
-64-bits Windows with:
+trace. Two kinds of traces are supported:
+
+* Those created by Microsoft's tools (`.run` files), only in 64-bits Windows.
+* Those created by the [Sogen](https://github.com/momo5502/sogen) emulator
+  (`.sogttd` files) while running a Windows program, in every platform. See
+  [Sogen traces](#sogen-traces).
+
+This is not available by default, `yr` must be built with:
 
 ```shell
 cargo build --release -p yara-x-cli --features ttd
 ```
 
-It also needs `TTDReplay.dll` and `TTDReplayCPU.dll`, which can't be
-redistributed. They are part of WinDbg, in the `amd64\ttd` directory where it is
+Microsoft's traces also need `TTDReplay.dll` and `TTDReplayCPU.dll`, which can't
+be redistributed. They are part of WinDbg, in the `amd64\ttd` directory where it is
 installed. Copy both to the directory where `yr.exe` is, or to any other one and
 indicate it with `--ttd-runtime <DIR>` or the `YRX_TTD_RUNTIME` environment
 variable.
@@ -474,6 +480,26 @@ These options control how traces are scanned:
   scanning). The default value is 1.
 * `--ttd-rebuild-index`: replaces the index of the trace when it can't be used.
 * `--ttd-runtime <DIR>`: the directory containing `TTDReplay.dll`.
+
+#### Sogen traces
+
+Traces recorded with Sogen are scanned in the same way, with some differences:
+
+* Neither WinDbg nor an index are needed. `--ttd-runtime` and
+  `--ttd-rebuild-index` have no effect.
+* The first half of a position is the number of instructions executed, in
+  hexadecimal, and the second one is always zero. The memory has the contents
+  that matched after executing that many instructions. Sogen's tools expect the
+  number in decimal.
+* The program's own image is complete, while Microsoft's traces contain only the
+  parts that the program used.
+* If the trace starts in the middle of the execution, the memory that the
+  program had at that point is also scanned, except for the stacks.
+* Memory shared by multiple views of the same section is rebuilt for each view,
+  no matter which one was used for writing to it.
+* The trace must contain memory writes, and have been recorded by a version of
+  Sogen that stores the memory map. Versions 8 to 10 of the format are supported,
+  and traces of Linux and macOS programs are not.
 
 
 ------

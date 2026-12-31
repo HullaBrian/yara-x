@@ -53,10 +53,10 @@ rules-profiling = ["yara-x/rules-profiling"]
 # time at the cost of larger, platform-specific compiled-rule files.
 native-code-serialization = ["yara-x/native-code-serialization"]
 
-# Scan the memory recorded in Microsoft Time Travel Debugging (TTD) traces,
-# and enable the `ttd` module. Traces can be scanned only by 64-bits Windows
-# builds (x86_64-pc-windows-msvc), and the replay engine that comes with WinDbg
-# is required at runtime.
+# Scan the memory recorded in Time Travel Debugging (TTD) traces, and enable the
+# `ttd` module. Microsoft's traces can be scanned only by 64-bits Windows builds
+# (x86_64-pc-windows-msvc), and the replay engine that comes with WinDbg is
+# required at runtime. Those of the Sogen emulator can be scanned everywhere.
 ttd = ["dep:yara-x-ttd", "yara-x-ttd/module"]
 
 # Enables the use of wasmtime's Pulley bytecode interpreter instead of the default

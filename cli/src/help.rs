@@ -303,9 +303,10 @@ different positions of the trace. The mode controls how many:
 #[cfg(feature = "ttd")]
 pub const TTD_RUNTIME_LONG_HELP: &str = r#"Directory containing TTDReplay.dll
 
-TTDReplay.dll and TTDReplayCPU.dll are required for scanning TTD traces. They
-are part of WinDbg, copy them from there to the directory where this program is,
-or use this option for indicating where they are."#;
+TTDReplay.dll and TTDReplayCPU.dll are required for scanning TTD traces recorded
+with Microsoft's tools. They are part of WinDbg, copy them from there to the
+directory where this program is, or use this option for indicating where they
+are. Traces recorded with Sogen don't need them."#;
 
 #[cfg(feature = "ttd")]
 pub const TTD_DUMP_LONG_HELP: &str = r#"Write the matching memory regions of TTD traces to files
