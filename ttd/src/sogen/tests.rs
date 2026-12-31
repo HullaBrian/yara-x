@@ -735,6 +735,48 @@ fn protections() {
     assert_eq!(matches(&report, "every"), [(BUFFER, 2)]);
 }
 
+#[cfg(feature = "module")]
+#[test]
+fn entropy() {
+    let mut r = Recorder::default();
+    r.change(IMAGE, 0x2000, COMMIT, 0x20);
+    r.syscall("NtAllocateVirtualMemory", [u64::MAX, 0, 0, 0], |r| {
+        r.change(BUFFER, 0x1000, COMMIT, 0x40);
+    });
+    // Every value the same number of times, in steps 2 to 17.
+    let encrypted: Vec<u8> =
+        (0..0x1000_u32).map(|i| (i * 167) as u8).collect();
+    for (i, data) in encrypted.chunks(0x100).enumerate() {
+        r.write(BUFFER + i as u64 * 0x100, data);
+    }
+    // Decrypted in steps 18 to 33.
+    for i in 0..16 {
+        r.write(BUFFER + i * 0x100, &b"decrypted code! ".repeat(16));
+    }
+    let report = scan(
+        r#"
+        import "ttd"
+        rule decrypted {
+          condition:
+            ttd.region.entropy_drop.before > 7.9 and
+            ttd.region.entropy_drop.amount > 4 and
+            ttd.region.entropy_drop.offset == 0 and
+            ttd.region.entropy_drop.from.sequence == 17 and
+            ttd.region.entropy_drop.to.sequence == 33
+        }
+        rule encrypted {
+          condition:
+            ttd.region.base == 0x200000 and
+            (not defined ttd.region.entropy_drop.amount or
+             ttd.region.entropy_drop.amount < 0.1)
+        }"#,
+        &r.finish(|_| {}),
+    )
+    .unwrap();
+    assert_eq!(matches(&report, "encrypted"), [(BUFFER, 17)]);
+    assert_eq!(matches(&report, "decrypted"), [(BUFFER, 33)]);
+}
+
 /// Recordings that start in the middle of the execution.
 #[test]
 fn resumed() {
