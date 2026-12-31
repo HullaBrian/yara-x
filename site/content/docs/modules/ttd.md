@@ -135,17 +135,18 @@ instructions executed, and `steps` is always zero.
 
 ### Region
 
-| Field           | Type                  | Description                                                      |
-|-----------------|-----------------------|------------------------------------------------------------------|
-| base            | integer               | Address where the region starts                                  |
-| protection      | integer               | `PAGE_*` protections while it had the scanned contents, combined |
-| executable      | bool                  | True if it was executable while it had the scanned contents      |
-| all_protections | integer               | Every `PAGE_*` protection the region had at any time, combined   |
-| ever_executable | bool                  | True if the region was executable at any time                    |
-| is_image        | bool                  | True if the region is the recorded program's own image           |
-| writes          | integer               | Number of writes to the region during the whole recording        |
-| allocated_at    | [Position](#position) | When the region was allocated or mapped                          |
-| freed_at        | [Position](#position) | When the region was freed. Undefined if it never was             |
+| Field           | Type                        | Description                                                      |
+|-----------------|-----------------------------|------------------------------------------------------------------|
+| base            | integer                     | Address where the region starts                                  |
+| protection      | integer                     | `PAGE_*` protections while it had the scanned contents, combined |
+| executable      | bool                        | True if it was executable while it had the scanned contents      |
+| all_protections | integer                     | Every `PAGE_*` protection the region had at any time, combined   |
+| ever_executable | bool                        | True if the region was executable at any time                    |
+| is_image        | bool                        | True if the region is the recorded program's own image           |
+| writes          | integer                     | Number of writes to the region during the whole recording        |
+| allocated_at    | [Position](#position)       | When the region was allocated or mapped                          |
+| freed_at        | [Position](#position)       | When the region was freed. Undefined if it never was             |
+| entropy_drop    | [EntropyDrop](#entropydrop) | Largest decrease in entropy until then. Undefined if none        |
 
 The size of the region is `filesize`.
 
@@ -160,6 +161,53 @@ was made executable don't have `executable`.
 Pages of the same region can have different protections, `protection` includes
 those of all of them, and `executable` is true if any is executable. Both are
 undefined if the trace doesn't tell.
+
+### EntropyDrop
+
+Encrypted or compressed data has a high entropy, close to 8 bits per byte, while
+code and text have a lower one. When something is decrypted in place, the entropy
+of the memory where it is decreases.
+
+This is the largest decrease that some block of 4096 bytes in the region had, from
+its highest entropy, until it had the scanned contents.
+
+| Field  | Type                  | Description                                              |
+|--------|-----------------------|----------------------------------------------------------|
+| amount | float                 | How much the entropy decreased, in bits per byte         |
+| before | float                 | The highest entropy before the decrease                  |
+| after  | float                 | The entropy after the decrease                           |
+| offset | integer               | Offset of the block in the region                        |
+| from   | [Position](#position) | Last write after which the entropy was still the highest |
+| to     | [Position](#position) | Write after which the entropy was the lowest             |
+
+```yara
+import "ttd"
+
+rule decrypted_in_place {
+  condition:
+    ttd.region.executable and
+    ttd.region.entropy_drop.before > 7 and
+    ttd.region.entropy_drop.amount > 1.2
+}
+```
+
+A decrease only means that the contents changed. Programs use the same memory for
+one thing after another all the time, so in memory that is not executable large
+decreases are common. Checking that `before` is high discards most cases where the
+replaced data was not encrypted. For decrypted code `amount` is usually between
+1.4 and 2.5.
+
+These cases can't be found:
+
+* Data that is decrypted to some other place, which never had a high entropy.
+* Encryption that replaces each byte value with another one, like XOR with a
+  single byte. It doesn't change the entropy.
+* Less than 256 bytes of data in a block.
+
+Zeros are not taken into account, so wiping memory is not a decrease, and the
+values are not the same that `math.entropy` returns.
+
+`--ttd-entropy-interval` controls how often the entropy is measured.
 
 ### Module
 

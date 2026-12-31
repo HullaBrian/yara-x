@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use yara_x::errors::ScanError;
 use yara_x::{Rule, Rules, ScanOptions, Scanner};
 
+use crate::entropy::Tracker;
 use crate::facts::Facts;
 use crate::protection::{self, Protections};
 use crate::report::{Aggregator, Dump, RegionReport, Report};
@@ -49,6 +50,7 @@ pub struct TraceScanner<'r> {
     rebuild_index: bool,
     timeout: Option<Duration>,
     match_size: Option<usize>,
+    entropy_interval: usize,
     dump: Option<DumpOptions<'r>>,
     log: LogFn,
     setup: SetupFn<'r>,
@@ -64,6 +66,7 @@ impl<'r> TraceScanner<'r> {
             rebuild_index: false,
             timeout: None,
             match_size: None,
+            entropy_interval: 256,
             dump: None,
             log: Arc::new(|_, _| {}),
             setup: Box::new(|_| Ok(())),
@@ -109,6 +112,18 @@ impl<'r> TraceScanner<'r> {
     /// matching data each.
     pub fn capture_matches(&mut self, size: usize) -> &mut Self {
         self.match_size = Some(size);
+        self
+    }
+
+    /// Sets how often the entropy of memory is measured, for finding out where
+    /// it decreased.
+    ///
+    /// Each block of 4096 bytes is measured whenever this many bytes were
+    /// written to it, and before every scan. The default is 256. It doesn't
+    /// change how many states are scanned, see [`TraceScanner::schedule`] for
+    /// that, and has no effect if the rules don't use the `ttd` module.
+    pub fn entropy_interval(&mut self, bytes: usize) -> &mut Self {
+        self.entropy_interval = bytes;
         self
     }
 
@@ -528,6 +543,11 @@ impl Pool<'_, '_> {
 
         let interval = self.scanner.schedule.interval(writes, job.executable);
         let mut scans = 0;
+        // Only the module can tell.
+        let tracker = self
+            .facts
+            .is_some()
+            .then(|| Tracker::new(job.size, self.scanner.entropy_interval));
 
         // Without contents and writes there is nothing to scan, and regions
         // that were only reserved can be large.
@@ -537,6 +557,7 @@ impl Pool<'_, '_> {
                 initial.unwrap_or_else(|| vec![0; job.size]),
                 job.allocated_at,
                 interval,
+                tracker,
                 || self.stopped(),
                 |data, moment| {
                     let index = scans;
@@ -735,7 +756,12 @@ mod tests {
         let mut yara_scanner = None;
         for (index, data) in states {
             let position = Position { sequence: 0x10 + index, steps: 0xa };
-            let moment = Moment { position, since: position, until: None };
+            let moment = Moment {
+                position,
+                since: position,
+                until: None,
+                entropy_drop: None,
+            };
             pool.scan(&mut yara_scanner, &job, data, *index, moment);
         }
         pool.write_dump(&job);

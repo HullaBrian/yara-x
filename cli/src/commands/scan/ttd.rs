@@ -34,6 +34,11 @@ pub(super) fn args() -> Vec<Arg> {
         arg!(--"no-ttd")
             .help("Scan TTD traces as if they were any other file")
             .action(ArgAction::SetTrue),
+        arg!(--"ttd-entropy-interval" <BYTES>)
+            .help("How often the entropy of memory in TTD traces is measured")
+            .long_help(help::TTD_ENTROPY_INTERVAL_LONG_HELP)
+            .default_value("256")
+            .value_parser(value_parser!(u32).range(1..)),
         arg!(--"ttd-mode" <MODE>)
             .help("How thoroughly TTD traces are scanned (0 to 3)")
             .long_help(help::TTD_MODE_LONG_HELP)
@@ -102,6 +107,7 @@ pub(super) struct TraceScanner<'r> {
     rules: &'r Rules,
     enabled: bool,
     schedule: Schedule,
+    entropy_interval: usize,
     runtime: Option<PathBuf>,
     rebuild_index: bool,
     timeout: Option<Duration>,
@@ -131,6 +137,9 @@ impl<'r> TraceScanner<'r> {
                 Some(3) => Schedule::FULL,
                 _ => Schedule::BALANCED,
             },
+            entropy_interval: args
+                .get_one::<u32>("ttd-entropy-interval")
+                .map_or(256, |bytes| *bytes as usize),
             runtime: args.get_one::<PathBuf>("ttd-runtime").cloned(),
             rebuild_index: args.get_flag("ttd-rebuild-index"),
             timeout: args
@@ -224,7 +233,10 @@ impl<'r> TraceScanner<'r> {
         let file = path.display().to_string();
         let mut scanner = yara_x_ttd::TraceScanner::new(self.rules);
 
-        scanner.schedule(self.schedule).rebuild_index(self.rebuild_index);
+        scanner
+            .schedule(self.schedule)
+            .entropy_interval(self.entropy_interval)
+            .rebuild_index(self.rebuild_index);
 
         if let Some(runtime) = &self.runtime {
             scanner.runtime(runtime);

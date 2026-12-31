@@ -458,6 +458,8 @@ pub struct Region {
     pub allocated_at: ::protobuf::MessageField<Position>,
     // @@protoc_insertion_point(field:ttd.Region.freed_at)
     pub freed_at: ::protobuf::MessageField<Position>,
+    // @@protoc_insertion_point(field:ttd.Region.entropy_drop)
+    pub entropy_drop: ::protobuf::MessageField<EntropyDrop>,
     // special fields
     // @@protoc_insertion_point(special_field:ttd.Region.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -608,7 +610,7 @@ impl Region {
     }
 
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(9);
+        let mut fields = ::std::vec::Vec::with_capacity(10);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
             "base",
@@ -655,6 +657,11 @@ impl Region {
             |m: &Region| { &m.freed_at },
             |m: &mut Region| { &mut m.freed_at },
         ));
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, EntropyDrop>(
+            "entropy_drop",
+            |m: &Region| { &m.entropy_drop },
+            |m: &mut Region| { &mut m.entropy_drop },
+        ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<Region>(
             "Region",
             fields,
@@ -700,6 +707,9 @@ impl ::protobuf::Message for Region {
                 74 => {
                     ::protobuf::rt::read_singular_message_into_field(is, &mut self.freed_at)?;
                 },
+                82 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.entropy_drop)?;
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -741,6 +751,10 @@ impl ::protobuf::Message for Region {
             let len = v.compute_size();
             my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
         }
+        if let Some(v) = self.entropy_drop.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -774,6 +788,9 @@ impl ::protobuf::Message for Region {
         if let Some(v) = self.freed_at.as_ref() {
             ::protobuf::rt::write_message_field_with_cached_size(9, v, os)?;
         }
+        if let Some(v) = self.entropy_drop.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(10, v, os)?;
+        }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
     }
@@ -800,6 +817,7 @@ impl ::protobuf::Message for Region {
         self.writes = ::std::option::Option::None;
         self.allocated_at.clear();
         self.freed_at.clear();
+        self.entropy_drop.clear();
         self.special_fields.clear();
     }
 
@@ -814,6 +832,7 @@ impl ::protobuf::Message for Region {
             writes: ::std::option::Option::None,
             allocated_at: ::protobuf::MessageField::none(),
             freed_at: ::protobuf::MessageField::none(),
+            entropy_drop: ::protobuf::MessageField::none(),
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -834,6 +853,296 @@ impl ::std::fmt::Display for Region {
 }
 
 impl ::protobuf::reflect::ProtobufValue for Region {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:ttd.EntropyDrop)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct EntropyDrop {
+    // message fields
+    // @@protoc_insertion_point(field:ttd.EntropyDrop.amount)
+    pub amount: ::std::option::Option<f64>,
+    // @@protoc_insertion_point(field:ttd.EntropyDrop.before)
+    pub before: ::std::option::Option<f64>,
+    // @@protoc_insertion_point(field:ttd.EntropyDrop.after)
+    pub after: ::std::option::Option<f64>,
+    // @@protoc_insertion_point(field:ttd.EntropyDrop.offset)
+    pub offset: ::std::option::Option<u64>,
+    // @@protoc_insertion_point(field:ttd.EntropyDrop.from)
+    pub from: ::protobuf::MessageField<Position>,
+    // @@protoc_insertion_point(field:ttd.EntropyDrop.to)
+    pub to: ::protobuf::MessageField<Position>,
+    // special fields
+    // @@protoc_insertion_point(special_field:ttd.EntropyDrop.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a EntropyDrop {
+    fn default() -> &'a EntropyDrop {
+        <EntropyDrop as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl EntropyDrop {
+    pub fn new() -> EntropyDrop {
+        ::std::default::Default::default()
+    }
+
+    // optional double amount = 1;
+
+    pub fn amount(&self) -> f64 {
+        self.amount.unwrap_or(0.)
+    }
+
+    pub fn clear_amount(&mut self) {
+        self.amount = ::std::option::Option::None;
+    }
+
+    pub fn has_amount(&self) -> bool {
+        self.amount.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_amount(&mut self, v: f64) {
+        self.amount = ::std::option::Option::Some(v);
+    }
+
+    // optional double before = 2;
+
+    pub fn before(&self) -> f64 {
+        self.before.unwrap_or(0.)
+    }
+
+    pub fn clear_before(&mut self) {
+        self.before = ::std::option::Option::None;
+    }
+
+    pub fn has_before(&self) -> bool {
+        self.before.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_before(&mut self, v: f64) {
+        self.before = ::std::option::Option::Some(v);
+    }
+
+    // optional double after = 3;
+
+    pub fn after(&self) -> f64 {
+        self.after.unwrap_or(0.)
+    }
+
+    pub fn clear_after(&mut self) {
+        self.after = ::std::option::Option::None;
+    }
+
+    pub fn has_after(&self) -> bool {
+        self.after.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_after(&mut self, v: f64) {
+        self.after = ::std::option::Option::Some(v);
+    }
+
+    // optional uint64 offset = 4;
+
+    pub fn offset(&self) -> u64 {
+        self.offset.unwrap_or(0)
+    }
+
+    pub fn clear_offset(&mut self) {
+        self.offset = ::std::option::Option::None;
+    }
+
+    pub fn has_offset(&self) -> bool {
+        self.offset.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_offset(&mut self, v: u64) {
+        self.offset = ::std::option::Option::Some(v);
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(6);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "amount",
+            |m: &EntropyDrop| { &m.amount },
+            |m: &mut EntropyDrop| { &mut m.amount },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "before",
+            |m: &EntropyDrop| { &m.before },
+            |m: &mut EntropyDrop| { &mut m.before },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "after",
+            |m: &EntropyDrop| { &m.after },
+            |m: &mut EntropyDrop| { &mut m.after },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "offset",
+            |m: &EntropyDrop| { &m.offset },
+            |m: &mut EntropyDrop| { &mut m.offset },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, Position>(
+            "from",
+            |m: &EntropyDrop| { &m.from },
+            |m: &mut EntropyDrop| { &mut m.from },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, Position>(
+            "to",
+            |m: &EntropyDrop| { &m.to },
+            |m: &mut EntropyDrop| { &mut m.to },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<EntropyDrop>(
+            "EntropyDrop",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for EntropyDrop {
+    const NAME: &'static str = "EntropyDrop";
+
+    fn is_initialized(&self) -> bool {
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                9 => {
+                    self.amount = ::std::option::Option::Some(is.read_double()?);
+                },
+                17 => {
+                    self.before = ::std::option::Option::Some(is.read_double()?);
+                },
+                25 => {
+                    self.after = ::std::option::Option::Some(is.read_double()?);
+                },
+                32 => {
+                    self.offset = ::std::option::Option::Some(is.read_uint64()?);
+                },
+                42 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.from)?;
+                },
+                50 => {
+                    ::protobuf::rt::read_singular_message_into_field(is, &mut self.to)?;
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.amount {
+            my_size += 1 + 8;
+        }
+        if let Some(v) = self.before {
+            my_size += 1 + 8;
+        }
+        if let Some(v) = self.after {
+            my_size += 1 + 8;
+        }
+        if let Some(v) = self.offset {
+            my_size += ::protobuf::rt::uint64_size(4, v);
+        }
+        if let Some(v) = self.from.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
+        if let Some(v) = self.to.as_ref() {
+            let len = v.compute_size();
+            my_size += 1 + ::protobuf::rt::compute_raw_varint64_size(len) + len;
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.amount {
+            os.write_double(1, v)?;
+        }
+        if let Some(v) = self.before {
+            os.write_double(2, v)?;
+        }
+        if let Some(v) = self.after {
+            os.write_double(3, v)?;
+        }
+        if let Some(v) = self.offset {
+            os.write_uint64(4, v)?;
+        }
+        if let Some(v) = self.from.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(5, v, os)?;
+        }
+        if let Some(v) = self.to.as_ref() {
+            ::protobuf::rt::write_message_field_with_cached_size(6, v, os)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> EntropyDrop {
+        EntropyDrop::new()
+    }
+
+    fn clear(&mut self) {
+        self.amount = ::std::option::Option::None;
+        self.before = ::std::option::Option::None;
+        self.after = ::std::option::Option::None;
+        self.offset = ::std::option::Option::None;
+        self.from.clear();
+        self.to.clear();
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static EntropyDrop {
+        static instance: EntropyDrop = EntropyDrop {
+            amount: ::std::option::Option::None,
+            before: ::std::option::Option::None,
+            after: ::std::option::Option::None,
+            offset: ::std::option::Option::None,
+            from: ::protobuf::MessageField::none(),
+            to: ::protobuf::MessageField::none(),
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for EntropyDrop {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("EntropyDrop").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for EntropyDrop {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for EntropyDrop {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
@@ -1532,7 +1841,7 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     td.ModuleR\x07modules\x12=\n\x0fother_processes\x18\x05\x20\x03(\x0b2\
     \x14.ttd.ProcessActivityR\x0eotherProcesses\"<\n\x08Position\x12\x1a\n\
     \x08sequence\x18\x01\x20\x01(\x04R\x08sequence\x12\x14\n\x05steps\x18\
-    \x02\x20\x01(\x04R\x05steps\"\xbd\x02\n\x06Region\x12\x12\n\x04base\x18\
+    \x02\x20\x01(\x04R\x05steps\"\xf2\x02\n\x06Region\x12\x12\n\x04base\x18\
     \x01\x20\x01(\x04R\x04base\x12\x1e\n\nprotection\x18\x02\x20\x01(\rR\npr\
     otection\x12\x1e\n\nexecutable\x18\x03\x20\x01(\x08R\nexecutable\x12'\n\
     \x0fall_protections\x18\x04\x20\x01(\rR\x0eallProtections\x12'\n\x0fever\
@@ -1540,20 +1849,26 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     e\x18\x06\x20\x01(\x08R\x07isImage\x12\x16\n\x06writes\x18\x07\x20\x01(\
     \x04R\x06writes\x120\n\x0callocated_at\x18\x08\x20\x01(\x0b2\r.ttd.Posit\
     ionR\x0ballocatedAt\x12(\n\x08freed_at\x18\t\x20\x01(\x0b2\r.ttd.Positio\
-    nR\x07freedAt\"\x84\x01\n\x06Module\x12\x12\n\x04name\x18\x01\x20\x01(\t\
-    R\x04name\x12\x12\n\x04path\x18\x02\x20\x01(\tR\x04path\x12\x12\n\x04bas\
-    e\x18\x03\x20\x01(\x04R\x04base\x12\x12\n\x04size\x18\x04\x20\x01(\x04R\
-    \x04size\x12*\n\tloaded_at\x18\x05\x20\x01(\x0b2\r.ttd.PositionR\x08load\
-    edAt\"\x90\x02\n\x0fProcessActivity\x12\x16\n\x06handle\x18\x01\x20\x01(\
-    \x04R\x06handle\x12(\n\x08first_at\x18\x02\x20\x01(\x0b2\r.ttd.PositionR\
-    \x07firstAt\x12\x20\n\x0ballocations\x18\x03\x20\x01(\rR\x0ballocations\
-    \x12\x1a\n\x08mappings\x18\x04\x20\x01(\rR\x08mappings\x12\x20\n\x0bprot\
-    ections\x18\x05\x20\x01(\rR\x0bprotections\x12\x16\n\x06writes\x18\x06\
-    \x20\x01(\rR\x06writes\x12\x1e\n\nexecutable\x18\x07\x20\x01(\rR\nexecut\
-    able\x12#\n\rbytes_written\x18\x08\x20\x01(\x04R\x0cbytesWrittenBh\xfa\
-    \x92\x19d\n\x03ttd\x12\x07ttd.Ttd\x1a\nttd-module\"HDescribes\x20the\x20\
-    Time\x20Travel\x20Debugging\x20trace\x20whose\x20memory\x20is\x20being\
-    \x20scanned.b\x06proto2\
+    nR\x07freedAt\x123\n\x0centropy_drop\x18\n\x20\x01(\x0b2\x10.ttd.Entropy\
+    DropR\x0bentropyDrop\"\xad\x01\n\x0bEntropyDrop\x12\x16\n\x06amount\x18\
+    \x01\x20\x01(\x01R\x06amount\x12\x16\n\x06before\x18\x02\x20\x01(\x01R\
+    \x06before\x12\x14\n\x05after\x18\x03\x20\x01(\x01R\x05after\x12\x16\n\
+    \x06offset\x18\x04\x20\x01(\x04R\x06offset\x12!\n\x04from\x18\x05\x20\
+    \x01(\x0b2\r.ttd.PositionR\x04from\x12\x1d\n\x02to\x18\x06\x20\x01(\x0b2\
+    \r.ttd.PositionR\x02to\"\x84\x01\n\x06Module\x12\x12\n\x04name\x18\x01\
+    \x20\x01(\tR\x04name\x12\x12\n\x04path\x18\x02\x20\x01(\tR\x04path\x12\
+    \x12\n\x04base\x18\x03\x20\x01(\x04R\x04base\x12\x12\n\x04size\x18\x04\
+    \x20\x01(\x04R\x04size\x12*\n\tloaded_at\x18\x05\x20\x01(\x0b2\r.ttd.Pos\
+    itionR\x08loadedAt\"\x90\x02\n\x0fProcessActivity\x12\x16\n\x06handle\
+    \x18\x01\x20\x01(\x04R\x06handle\x12(\n\x08first_at\x18\x02\x20\x01(\x0b\
+    2\r.ttd.PositionR\x07firstAt\x12\x20\n\x0ballocations\x18\x03\x20\x01(\r\
+    R\x0ballocations\x12\x1a\n\x08mappings\x18\x04\x20\x01(\rR\x08mappings\
+    \x12\x20\n\x0bprotections\x18\x05\x20\x01(\rR\x0bprotections\x12\x16\n\
+    \x06writes\x18\x06\x20\x01(\rR\x06writes\x12\x1e\n\nexecutable\x18\x07\
+    \x20\x01(\rR\nexecutable\x12#\n\rbytes_written\x18\x08\x20\x01(\x04R\x0c\
+    bytesWrittenBh\xfa\x92\x19d\n\x03ttd\x12\x07ttd.Ttd\x1a\nttd-module\"HDe\
+    scribes\x20the\x20Time\x20Travel\x20Debugging\x20trace\x20whose\x20memor\
+    y\x20is\x20being\x20scanned.b\x06proto2\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -1572,10 +1887,11 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
             let mut deps = ::std::vec::Vec::with_capacity(1);
             deps.push(super::yara::file_descriptor().clone());
-            let mut messages = ::std::vec::Vec::with_capacity(5);
+            let mut messages = ::std::vec::Vec::with_capacity(6);
             messages.push(Ttd::generated_message_descriptor_data());
             messages.push(Position::generated_message_descriptor_data());
             messages.push(Region::generated_message_descriptor_data());
+            messages.push(EntropyDrop::generated_message_descriptor_data());
             messages.push(Module::generated_message_descriptor_data());
             messages.push(ProcessActivity::generated_message_descriptor_data());
             let mut enums = ::std::vec::Vec::with_capacity(0);
