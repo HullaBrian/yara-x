@@ -12,6 +12,11 @@ pub(crate) const BLOCK_SIZE: usize = 0x1000;
 /// low no matter what they are.
 const MIN_DATA: u32 = 256;
 
+/// Differences smaller than this are not a decrease. Besides being too small
+/// for meaning something, the same contents can give slightly different values
+/// because of how they are rounded.
+const TOLERANCE: f64 = 0.01;
+
 /// A decrease in the entropy of a block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct EntropyDrop {
@@ -146,14 +151,17 @@ impl Block {
             return;
         };
         match self.highest {
-            Some((before, from)) if after < before => {
+            Some((before, from)) if after < before - TOLERANCE => {
                 let to = self.last_write;
                 let drop = EntropyDrop { offset, before, after, from, to };
                 if largest.is_none_or(|l| drop.amount() > l.amount()) {
                     *largest = Some(drop);
                 }
             }
-            _ => self.highest = Some((after, self.last_write)),
+            highest => {
+                let entropy = highest.map_or(after, |(e, _)| e.max(after));
+                self.highest = Some((entropy, self.last_write));
+            }
         }
     }
 
@@ -300,6 +308,19 @@ mod tests {
         memory.write(0, &text(0x1000), 8);
         memory.write(0, &random_bytes(0x1000), 8);
         assert!(memory.amount() < 0.5, "{:?}", memory.drop());
+    }
+
+    /// Writing the same amount of each byte doesn't change the entropy, no
+    /// matter how it's rounded.
+    #[test]
+    fn flat_entropy() {
+        let every_byte: Vec<u8> = (0..=255).collect();
+        let mut memory = Memory::new(0x1000, 256);
+        memory.write(0, &every_byte.repeat(16), 256);
+        assert_eq!(memory.drop(), None);
+        let last = memory.position;
+        memory.write(0, &text(0x1000), 256);
+        assert_eq!(memory.drop().unwrap().from, at(last));
     }
 
     #[test]
