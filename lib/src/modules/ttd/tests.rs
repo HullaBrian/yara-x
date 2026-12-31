@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::Trace;
-use crate::mods::ttd::{Region, Ttd};
+use crate::mods::ttd::{EntropyDrop, Region, Ttd};
 use crate::{ScanOptions, Scanner, compile};
 
 fn trace(is_32bit: bool) -> Arc<Trace> {
@@ -38,6 +38,9 @@ fn matches(condition: &str, trace: Option<Arc<Trace>>) -> bool {
         let mut region = Region::new();
         region.set_base(0x7ff0_0000_0000);
         region.set_executable(true);
+        let mut entropy_drop = EntropyDrop::new();
+        entropy_drop.set_amount(1.5);
+        region.entropy_drop = Some(entropy_drop).into();
         output.region = Some(region).into();
         scanner.set_module_output(Box::new(output)).unwrap();
         options = options.set_ttd_trace(trace);
@@ -75,6 +78,8 @@ fn functions() {
         r#"not defined ttd.syscalls("NtClose", 0, 0)"#,
         r#"ttd.region.executable and ttd.region.base == 0x7ff000000000"#,
         r#"not defined ttd.region.freed_at.sequence"#,
+        r#"ttd.region.entropy_drop.amount > 1.2"#,
+        r#"not defined ttd.region.entropy_drop.to.sequence"#,
     ] {
         for is_32bit in [false, true] {
             assert!(matches(condition, Some(trace(is_32bit))), "{condition}");

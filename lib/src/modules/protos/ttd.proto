@@ -51,6 +51,24 @@ message Region {
   optional Position allocated_at = 8;
   // When the region was freed. Undefined if it never was.
   optional Position freed_at = 9;
+  // The largest decrease in the entropy of some part of the region, until it
+  // had the scanned contents. Undefined if there was none.
+  optional EntropyDrop entropy_drop = 10;
+}
+
+message EntropyDrop {
+  // How much the entropy decreased, in bits per byte.
+  optional double amount = 1;
+  // Highest entropy before the decrease.
+  optional double before = 2;
+  // Entropy after the decrease.
+  optional double after = 3;
+  // Offset in the region of the 4096 bytes where it happened.
+  optional uint64 offset = 4;
+  // Last write after which the entropy was still the highest.
+  optional Position from = 5;
+  // Write after which the entropy was the lowest.
+  optional Position to = 6;
 }
 
 message Module {

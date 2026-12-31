@@ -68,6 +68,17 @@ mod imp {
         ) -> Result<ScanOptions<'a>, Error> {
             let mut output = self.output.clone();
             output.position = Some(moment.position.into()).into();
+            if let Some(drop) = moment.entropy_drop {
+                let mut entropy_drop = ttd::EntropyDrop::new();
+                entropy_drop.set_amount(drop.amount());
+                entropy_drop.set_before(drop.before);
+                entropy_drop.set_after(drop.after);
+                entropy_drop.set_offset(drop.offset as u64);
+                entropy_drop.from = Some(drop.from.into()).into();
+                entropy_drop.to = Some(drop.to.into()).into();
+                output.region.mut_or_insert_default().entropy_drop =
+                    Some(entropy_drop).into();
+            }
             if let Some(protection) =
                 self.protections.between(moment.since, moment.until)
             {

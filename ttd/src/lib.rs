@@ -46,6 +46,7 @@ pub use report::{Dump, Match, RegionReport, Report, RuleMatch};
 pub use scan::TraceScanner;
 pub use schedule::Schedule;
 
+mod entropy;
 mod facts;
 mod protection;
 mod report;

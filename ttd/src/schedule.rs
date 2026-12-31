@@ -1,4 +1,5 @@
 use crate::Position;
+use crate::entropy::{EntropyDrop, Tracker};
 use crate::shadow::{DirtyBytes, Shadow};
 use crate::writes::Writes;
 
@@ -55,10 +56,13 @@ pub(crate) struct Moment {
     pub since: Position,
     /// Position of the first write after it, if any.
     pub until: Option<Position>,
+    /// The largest decrease in entropy until then.
+    pub entropy_drop: Option<EntropyDrop>,
 }
 
 /// Applies `writes` to a region whose contents were `initial`, and calls
-/// `scan` with every state that must be scanned.
+/// `scan` with every state that must be scanned. Follows the changes in entropy
+/// if there is a `tracker`.
 ///
 /// Returns false if `stop` returned true, which leaves the job half-done.
 pub(crate) fn run(
@@ -66,6 +70,7 @@ pub(crate) fn run(
     initial: Vec<u8>,
     allocated_at: Position,
     interval: u64,
+    mut tracker: Option<Tracker>,
     stop: impl Fn() -> bool,
     mut scan: impl FnMut(&[u8], Moment),
 ) -> bool {
@@ -86,7 +91,12 @@ pub(crate) fn run(
         });
         scan(
             shadow.data(),
-            Moment { position: allocated_at, since: allocated_at, until },
+            Moment {
+                position: allocated_at,
+                since: allocated_at,
+                until,
+                entropy_drop: None,
+            },
         );
     }
 
@@ -117,12 +127,24 @@ pub(crate) fn run(
                     position: write.position,
                     since,
                     until: Some(write.position),
+                    entropy_drop: tracker
+                        .as_mut()
+                        .and_then(Tracker::largest_drop),
                 },
             );
             dirty.clear();
             writes_since_scan = 0;
         }
 
+        if let Some(tracker) = &mut tracker {
+            tracker.write(
+                shadow.data(),
+                range.clone(),
+                write.bytes,
+                since,
+                write.position,
+            );
+        }
         shadow.apply(range.clone(), write.bytes);
         dirty.add(range);
         writes_since_scan += 1;
@@ -136,6 +158,7 @@ pub(crate) fn run(
                 position: last_position,
                 since: last_position,
                 until: None,
+                entropy_drop: tracker.as_mut().and_then(Tracker::largest_drop),
             },
         );
     }
@@ -180,6 +203,7 @@ mod tests {
             initial,
             at(0),
             schedule.interval(log.count(), executable),
+            None,
             || false,
             |data, moment| scans
                 .push((data.to_vec(), moment.position.sequence)),
@@ -286,6 +310,32 @@ mod tests {
         );
     }
 
+    /// Decrypting many bytes at a time happens between two scans, and the
+    /// decrease must be known in the second one.
+    #[test]
+    fn entropy() {
+        let encrypted = (0..0x1000).map(|i: u32| (i * i / 7 + i) as u8 | 1);
+        let log = Log(vec![
+            (1, 0, encrypted.collect()),
+            (2, 0, b"decrypted".repeat(0x1000 / 9)),
+        ]);
+        let mut drops = vec![];
+        run(
+            &log,
+            vec![0; 0x1000],
+            at(0),
+            1,
+            Some(Tracker::new(0x1000, 256)),
+            || false,
+            |_, moment| drops.push(moment.entropy_drop),
+        );
+        assert_eq!(drops.len(), 2);
+        assert_eq!(drops[0], None);
+        let drop = drops[1].unwrap();
+        assert!(drop.amount() > 3.0);
+        assert_eq!((drop.from, drop.to), (at(1), at(2)));
+    }
+
     #[test]
     fn moments() {
         let log = Log(vec![
@@ -299,6 +349,7 @@ mod tests {
             vec![7; 4],
             at(1),
             1,
+            None,
             || false,
             |_, m| {
                 moments.push((
@@ -323,6 +374,7 @@ mod tests {
             vec![0; 4],
             at(0),
             u64::MAX,
+            None,
             || true,
             |_, _| scans += 1
         ));

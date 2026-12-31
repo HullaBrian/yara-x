@@ -290,6 +290,15 @@ Examples:
 --recursive=3"#;
 
 #[cfg(feature = "ttd")]
+pub const TTD_ENTROPY_INTERVAL_LONG_HELP: &str = r#"How often the entropy of memory in TTD traces is measured
+
+Rules can use `ttd.region.entropy_drop` for finding memory that was decrypted in
+place. For that, each block of 4096 bytes is measured whenever this number of
+bytes were written to it, and before every scan. Lower values can find memory
+that was overwritten sooner after decrypting it, but are slower. This doesn't
+change how many times memory is scanned, use --ttd-mode for that."#;
+
+#[cfg(feature = "ttd")]
 pub const TTD_MODE_LONG_HELP: &str = r#"How thoroughly TTD traces are scanned
 
 The contents of each memory region are scanned multiple times, as they were at
